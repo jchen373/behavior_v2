@@ -3,6 +3,7 @@ Last updated: 8-19-2024
 All the auxiliary methods that do not belong to a specific class.
 '''
 
+
 import time
 
 
@@ -52,11 +53,8 @@ def log(session, port, key, status, additional=True, p=True):
             print(f'{time.strftime("%H:%M:%S")}   Trial {session.n_wait_avail}   Port {port.name} {printed_a}   {printed_b[key]} {status}')
         elif p:
             print(log_string)
-    session.f.write(log_string + '\n')
+    session.f_event.write(log_string + '\n')
 
-def get_optimal_boundary(wait_volume, offer_volume, wait_time, wait_consumption=1, wait_travel=0.5, offer_consumption=1, offer_travel=0.5):
-    optimal_boundary = ((wait_time + wait_consumption + wait_travel) * offer_volume - (offer_consumption + offer_travel) * wait_volume) / wait_volume
-    return optimal_boundary
 
 def run(session, session_start_time, total_session_time, ports):
     ''' wrapped in Session.run_session() '''
