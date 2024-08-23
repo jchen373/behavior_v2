@@ -1,0 +1,13 @@
+{
+    "cohort": "SEP2024",
+    "mice": {
+        "JC039": {
+            "sex": "F",
+            "date_of_birth": "2024-06-10",
+            "weight_on_date": [20, "2024-08-23"],
+            "tail_mark": "0",
+            "notes": "None"
+        }
+    },
+    "last_updated": "2024-08-23"
+}

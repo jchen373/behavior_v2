@@ -28,6 +28,19 @@ class lickStatusError(Exception):
     pass
 
 
+class Block:
+    ''' for session_type = 11; instances are created under Session.set_new_trial()? '''
+
+    instances = []
+
+    def __init__(self, wait_volume, block_length, block_order):
+        self.wait_volume = wait_volume
+        self.block_length = block_length
+        self.block_order = block_order
+        self.start_time = None
+        self.end_time = None
+
+
 class Camera:
 
     def __init__(self):
@@ -80,16 +93,14 @@ class Port:
 
     instances = []
 
-    def __init__(self, session, name, port_parameters):
+    def __init__(self, session, index, port_parameters):
         self.session = session
-        self.name = name
+        self.index = index
         self.type = port_parameters['type']
         self.available = port_parameters['availability']
-        self.cumulative = port_parameters['cumulative']
-        self.delay = port_parameters['delay']
-        self.volume = port_parameters['volume']
+        self.delay_mode = port_parameters['delay_mode']
         self.flicker_tolerance = port_parameters['flicker_tolerance']
-        self.pdf_type = port_parameters['pdf_type']
+        self.volume = port_parameters['volume']
         self.parameters = port_parameters
         Port.instances.append(self)
 
@@ -188,7 +199,7 @@ class Port:
         self.available = True
         self.availability_onset = time.time()
         if self.type == 'wait':  # keeps track of trial count
-            self.session.n_wait_avail += 1
+            self.session.n_trial += 1
             self.session.available_time = self.availability_onset
         log(self.session, self, 10, 1)
 
@@ -293,7 +304,6 @@ class Port:
             self.session.check_timeout()
 
 
-
 class Session:
 
     def __init__(self, mouse, weight, cohort, rig, path_save_file, session_parameters, port_parameters_list, total_time=45, timeout_abort=False, timeout_tolerance=60, view=True, record=False):
@@ -307,6 +317,7 @@ class Session:
         self.session_type_code = session_parameters['stage']
         self.is_blocked = session_parameters['block']
         self.offer_wait_frequency = session_parameters['offer_wait_frequency']
+        self.delay_max = session_parameters['delay_max']
         self.audio_cue_on = session_parameters['audio']
         self.visual_cue_on = session_parameters['visual']
         self.allow_false_entry = session_parameters['allow_false_entry']
@@ -325,13 +336,21 @@ class Session:
         # Additional Variables
         self.smooth_finish = False
         self.halted = False 
-        self.n_wait_avail = -1
-        self.available_time = np.NAN
+        self.n_trial = -1  # how trials are counted depends on the session type
+        self.since_trial_on = np.NAN
         self.n_occupancy = -1
         self.occupied_time = np.NAN
         self.trial_on = False  # True when animal enters available wait port, False when consumes reward / leaves too early
         self.trial_start_time = np.NAN  # for timer purpose
         self.offer_assignment_rewarded = True  # to keep track of each offer assignment (so that animals cannot keep drawing new offer times); initialize to True for the first trial
+
+        # Offer Time Assignment for Session Type 11
+        if self.session_type_code == '11':
+            self.initial_offer_time = random.uniform(0, self.delay_max)
+            self.last_offer_time = None
+            self.last_decision = None  # updates whenever the mouse gets rewarded
+            self.min_inc = min(session_parameters['increment_range'])
+            self.max_inc = max(session_parameters['increment_range'])
 
         # File Set-ups
         self.init_time = datetime.now()
@@ -349,7 +368,7 @@ class Session:
         os.system('sudo touch ' + self.event_filename)
         os.system('sudo chmod o+w ' + self.event_filename)
         self.f_event = open(self.event_filename, 'w')
-        event_header = 'session_time,n_wait_avail,availability_time,n_occupancy,occupancy_time,port_name,port_availability,value,key'
+        event_header = 'session_time,n_trial,availability_time,n_occupancy,occupancy_time,port_name,port_availability,value,key'
         self.f_event.write('\n\n' + event_header + '\n')
 
         # Establish Ports
@@ -360,16 +379,18 @@ class Session:
 
         # Write Meta-data and Event Log Header
         meta_content = {
-            'mouse': self.mouse,
-            'weight': self.weight,
-            'cohort': self.cohort,
-            'date': self.init_datetime[0:8], 
-            'time': self.init_datetime[8:12],
-            'session_length': self.total_time,
-            'rig': self.rig
+            "mouse": self.mouse,
+            "weight": self.weight,
+            "cohort": self.cohort,
+            "date": self.init_datetime[0:8], 
+            "time": self.init_datetime[8:12],
+            "session_type": self.session_type_code,
+            "session_length": self.total_time,
+            "session_specs": self.session_parameters,  # may not be necessary
+            "rig": self.rig
         }
         for i in range(len(self.ports)):
-            meta_content[f'port{i+1}'] = self.ports[i].parameters
+            meta_content[f"port{i+1}"] = self.ports[i].parameters
         with open(self.meta_filename, 'w') as json_file:
             json.dump(meta_content, json_file, indent=4)
 
@@ -377,16 +398,122 @@ class Session:
     def start(self):
         self.start_time = time.time()
         log(self, None, 0, 1, additional=False)
+
+        if self.is_blocked:
+            for port_parameters in self.port_parameters_list:
+                if port_parameters['type'] == 'Wait':
+                    list_wait_volumes = port_parameters['volume']
+            self.shuffled_wait_volumes = list_wait_volumes[:]
+            random.shuffle(self.shuffled_wait_volumes)
+            self.n_blocks = len(self.shuffled_wait_volumes)
+            self.block_length = self.total_time / self.n_blocks
+            if not isinstance(self.block_length, int):
+                raise blockLengthError
+            self.blocks = []
+            for block_index in range(len(self.shuffled_wait_volumes)):
+                self.blocks.append(Block(self.shuffled_wait_volumes[block_index], self.block_length, block_index + 1))
+            # Move into the First Block
+            self.block_n = 0  # for block progression purpose
+            self.current_block = self.blocks[self.block_n]
+            self.current_block.start_time = time.time()
+            self.current_block.end_time = self.current_block.start_time + self.block_length * 60
+            self.wait_volume = self.current_block.wait_volume  # binds the block volume back to the Session object for potential Port reference
+            # Add Block Order to Meta-data File
+            try:
+                with open(self.meta_filename, 'r') as json_file:
+                    meta_content = json.load(json_file)
+            except FileNotFoundError:
+                print('(!) Meta-data file not found.')
+            meta_content["n_blocks"] = self.n_blocks
+            meta_content["blocked_wait_volume"] = self.shuffled_wait_volumes
+            with open(self.meta_filename, 'w') as json_file:
+                json.dump(meta_content, json_file, indent=4)
+
         if self.view:
             self.camera.on()
         if self.record:
             picture_folder = str('/home/' + self.rig + '/Desktop/picture')
             self.camera.configure_picture(picture_folder, self.mouse)
+        
         for port in self.ports:
             if port.available:
                 port.start_availability()
             if port.head_status == 1:
                 port.start_occupancy
+
+
+    def set_next_trial(self):
+        ''' doesn't actually start the trial, but randomizes and draws all specs needed
+            do not use - if trial was aborted - will lead to a rabbit hole of re-assigning offer times '''
+        if self.session_type_code == '00' or '01':  # cue association stage, random port becomes available, no delay
+            trial_type = random.choice(["Offer", "Wait"])  # assumes 50/50 chance
+            if trial_type == "Offer":
+                offer_availability = True
+                wait_availability = False
+                offer_time = 0
+                wait_time = None
+            elif trial_type == "Wait":
+                offer_availability = False
+                wait_availability = True
+                offer_time = None
+                wait_time = 0
+        if self.session_type_code == '05':  # delay introduction stage, random port becomes available, random delay (up to 5)
+            trial_type = random.choice(["Offer", "Wait"])  # assumes 50/50 chance
+            if trial_type == "Offer":
+                offer_availability = True
+                wait_availability = False
+                offer_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+                wait_time = None
+            elif trial_type == "Wait":
+                offer_availability = False
+                wait_availability = True
+                offer_time = None
+                wait_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+        if self.session_type_code == '10':  # task structure sets in place, wait delay -> max
+            if random.uniform(0, 1) > self.offer_wait_frequency[0]:  # if Offer on
+                offer_availability = True
+                offer_time = random.uniform(0, self.delay_max)
+            else:
+                offer_availability = False
+                offer_time = None
+            if random.uniform(0, 1) > self.offer_wait_frequency[1]:  # if Wait on
+                wait_availability = True
+                wait_time = self.delay_max
+            else:
+                wait_availability = False
+                wait_time = None
+        if self.session_type_code == '11':  # full task, offer time becomes systematically assigned
+            if random.uniform(0, 1) > self.offer_wait_frequency[0]:  # if Offer on
+                offer_availability = True
+                if self.last_offer_time is None:  # first trial where offer time is needed
+                    offer_time = self.initial_offer_time
+                else:  # re-assign offer time if not the first trial
+                    if self.last_decision == 'Offer':
+                        offer_time = self.last_offer_time + random.uniform(self.min_inc, self.max_inc)
+                    elif self.last_decision == 'Wait':
+                        offer_time = self.last_offer_time - random.uniform(self.min_inc, self.max_inc)
+                self.last_offer_time = offer_time  # readily updates the last_offer_time
+            else:
+                offer_availability = False
+                offer_time = None
+            if random.uniform(0, 1) > self.offer_wait_frequency[1]:  # if Wait on
+                wait_availability = True
+                wait_time = self.delay_max
+            else:
+                wait_availability = False
+                wait_time = None
+        # Check for a New Block
+        if self.is_blocked and time.time() > self.current_block.end_time:
+            self.block_n += 1
+            if self.block_n < len(self.blocks):  # takes care of the edge case of the last block
+                self.current_block = self.blocks[self.block_n]
+                self.current_block.start_time = time.time()
+                self.current_block.end_time = self.current_block.start_time + self.block_length * 60
+                self.wait_volume = self.current_block.wait_volume
+            else:
+                print('(!) Reaching the end of block instances... Session should end soon.')
+        return offer_availability, offer_time, wait_availability, wait_time
+
 
     def end(self):
         log(self, None, 0, -1, additional=False)
@@ -396,15 +523,17 @@ class Session:
         for port in self.ports:
             port.led_off()
             session_rewarded += port.n_rewards * port.volume
-            print(f'\n{port.n_rewards} rewards has been granted at the {port.type} port during this session,')
-        print(f'which is {session_rewarded}-uL water in total.')
+            print(f'\n********Number of Rewards********')
+            if port.type != 'Center':
+                print(f'\n{port.type} Port: {port.n_rewards}')
+        print(f'Total Water: {session_rewarded}-uL')
 
         if self.halted:
-            print('\n' + 'Session ended due to keyboard interruption.')
+            print('\n(!) Session ended due to keyboard interruption.')
         elif self.smooth_finish:
-            print('\n' + 'Good job! Session completed.')
+            pass
         else:
-            print('\n' + 'Session ended due to an error.')
+            print('\n(!) Session ended due to an error.')
         
         self.f.close()
 
@@ -415,7 +544,7 @@ class Session:
             if port.occupied or time.time() < port.last_exit_time + self.timeout_tolerance:
                 self.aborted = False
         if self.aborted:
-            print('\n' + 'Timeout. Session ended.')
+            print('\n(!) Session ended due to a timeout.')
             self.end()
 
     def run_session(self):
