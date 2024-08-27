@@ -106,6 +106,7 @@ class Port:
 
         # GPIO Pins
         self.buzzer_pin = pinGlobal['sound']
+
         if self.type == 'Center':
             self.head_pin = pinCenter['head_pin']
             self.lick_pin = pinCenter['lick_pin']
@@ -121,18 +122,31 @@ class Port:
             self.lick_pin = pinRight['lick_pin']
             self.led_pin = pinRight['LEDs']  # including the right LED in the Center
             self.reward_pin = pinRight['reward_pin']
-        GPIO.setup(self.buzzer_pin, GPIO.OUT)
+        
         GPIO.setup(self.head_pin, GPIO.IN)
         GPIO.setup(self.lick_pin, GPIO.IN)
+
         if self.type == 'Offer' or 'Wait':
             GPIO.setup(self.led_pin, GPIO.OUT)
             GPIO.output(self.led_pin, GPIO.LOW)
             GPIO.setup(self.reward_pin, GPIO.OUT)
+            
+            # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
+            self.reward_present = False
+            self.reward_delivered = False
+            self.reward_message_printed = False
+            self.reward_time = float(0)
+            self.n_rewards = 0
+        
+        elif self.type == 'Center':
+            # Sound set-up -- bound to Center
+            GPIO.setup(self.buzzer_pin, GPIO.OUT)
+            self.pwm = GPIO.PWM(self.buzzer_pin, 5000)
+            self.session.sound_status = True
 
         # Sensor Status
         self.head_status = GPIO.input(self.head_pin)
         self.lick_status = GPIO.input(self.lick_pin)
-        self.buzzer_status = False
         self.led_status = False
 
         # Within-trial Variables
@@ -144,33 +158,26 @@ class Port:
         self.availability_onset = float(0)
         self.occupancy_onset = float(0)
 
-        # Reward-related Variables
-        self.reward_available = False
-        self.reward_present = False
-        self.reward_delivery = False
-        self.reward_message_printed = False
-        self.reward_time = float(0)
-        self.n_rewards = 0
-
     # Housekeeping
-    def noise_on(self):
-        self.pwm = GPIO.PWM(self.buzzer_pin, 1000)
-        self.pwm.start(50)
-        while True:
-            freq = random.randint(1000, 5000)  # Random frequency between 1 kHz and 5 kHz
-            self.pwm.ChangeFrequency(freq)
-            time.sleep(0.01)
-        
-    def noise_off(self):
-        self.pwm.stop()
+    def sound_update(self):
+        if self.session.trial_on and not self.session.sound_status:
+            self.pwm.start(50)
+            log(self.session, None, 3, 1)
+            self.session.sound_status = True
+        if not self.session.trial_on and self.session.sound_status:
+            self.pwm.stop()
+            log(self.session, None, 3, -1)
+            self.session.sound_status = False
 
     def led_on(self):
         GPIO.output(self.led_pin, GPIO.HIGH)
         self.led_status = True
+        log(self.session, self, 4, 1, p=False)
 
     def led_off(self):
         GPIO.output(self.led_pin, GPIO.LOW)
         self.led_status = False
+        log(self.session, self, 4, -1, p=False)
 
     def led_update(self):
         if self.available and self.led_status:
@@ -185,10 +192,10 @@ class Port:
             raise headStatusError(f'Current head status is registered as {self.head_status}')
         if self.head_status_change == 1:
             self.last_entry_time = time.time()
-            log(self.session, self, 4, 1)
+            log(self.session, self, 5, 1)
         elif self.head_status_change == -1:
             self.last_exit_time = time.time()
-            log(self.session, self, 4, -1)
+            log(self.session, self, 5, -1)
 
     def lick_status_update(self):
         self.lick_status_change = GPIO.input(self.lick_pin) - self.lick_status
@@ -196,72 +203,79 @@ class Port:
         if self.lick_status > 1 or self.lick_status < 0:
             raise lickStatusError(f'Current lick status is registered as {self.lick_status}')
         if self.lick_status_change == 1:
-            log(self.session, self, 5, 1, p=False)
+            log(self.session, self, 6, 1, p=False)
         elif self.lick_status_change == -1:
-            log(self.session, self, 5, -1, p=False)
+            log(self.session, self, 6, -1, p=False)
 
     def reward_reset(self):
-        if self.reward_delivery and self.reward_time + water_pulse_time < time.time():
+        if self.reward_delivered and self.reward_time + water_pulse_time < time.time():
             GPIO.output(self.reward_pin, GPIO.HIGH)
-            self.reward_delivery = False
             self.reward_message_printed = False
 
     def housekeeping(self):
-        self.reward_reset()
-        self.led_update()
+        if self.type == 'Center':
+            self.sound_update()
+        elif self.type == 'Offer' or 'Wait':
+            self.reward_reset()
+            self.led_update()
         self.head_status_update()
         self.lick_status_update()
 
-    # Behavioral Events -- Port Specific
+    # Behavioral Events
     def start_availability(self):
-        if self.type == 'offer':
-            self.buzzer_on()
         self.available = True
         self.availability_onset = time.time()
-        if self.type == 'wait':  # keeps track of trial count
+        if self.type == 'Center':
             self.session.n_trial += 1
             self.session.available_time = self.availability_onset
-        log(self.session, self, 10, 1)
+        elif self.type == 'Offer' or 'Wait':
+            # Resets some reward variables
+            self.reward_message_printed = False
+            self.reward_delivered = False
+        log(self.session, self, 11, 1)
 
     def end_availability(self):
         self.available = False
-        log(self.session, self, 10, -1)
+        log(self.session, self, 11, -1)
 
     def update_availability(self):
-        if self.type == 'offer' and self.session.offer_time is not None:  # for all the trials where offer port would be switching availability
-            if not self.available and self.session.trial_on and time.time() > self.session.trial_start_time + self.session.offer_time:
+        if self.type == 'Center':
+            # Starts a fresh trial (requires not occupied)
+            if not self.available and not self.session.trial_on and not self.occupied:
                 self.start_availability()
-                self.reward_delivery = False  # resets to keep track of one reward per trial
-            if self.available and not self.session.trial_on:  # animal obtained wait reward
+            if self.available and self.session.trial_on and not self.occupied:
+                # Leaves from Center for a reward elsewhere
+                if self.session.reward_available_somewhere:
+                    self.end_availability()
+                # Leaves prematurely
+                else:
+                    self.end_availability()
+                    self.session.trial_on = False  # forced restart of a trial
+        if self.type == 'Offer':
+            # New offer becomes available
+            if not self.available and self.session.trial_on and time.time() >= self.session.trial_start_time + self.session.offer_time:
+                self.start_availability()
+            # Mouse consumes the Offer / Offer expires when trial ends
+            if (self.available and self.reward_delivered and not self.reward_present) or (self.available and not self.session.trial_on):
                 self.end_availability()
-                self.reward_available = False
-        if self.type == 'wait':
-            if not self.available and not self.session.trial_on and not self.occupied:  # start of every trial
-                self .start_availability()
-            if self.available:
-                if self.occupied and not self.session.trial_on:  # reward at the wait port
-                    self.end_availability()
-                if not self.occupied and self.session.trial_on:  # premature leave (whether to obtain reward at the offer port, or mistaken)
-                    self.end_availability()
-                    # Check if offer is available
-                    for port in self.session.ports:
-                        if port.type == 'offer':
-                            if port.available:  # assumes a choice of the offer
-                                pass
-                            else:  # leaves too early, needs to start a new trial
-                                self.session.trial_on = False
-                                self.session.offer_assignment_rewarded = False
+        if self.type == 'Wait':
+            # Wait ends when timer hits
+            if not self.available and self.session.trial_on and time.time() >= self.session.trial_start_time + self.session.wait_time:
+                self.start_availability()
+            # Mouse consumes the Wait reward / Wait reward expires when trial ends
+            if (self.available and self.reward_delivered and not self.reward_present) or (self.available and not self.session.trial_on):
+                self.end_availability()
     
     def start_occupancy(self):
         self.occupied = True
         self.occupancy_onset = time.time()
         self.session.n_occupancy += 1
         self.session.occupied_time = self.occupancy_onset
-        log(self.session, self, 11, 1)
+        log(self.session, self, 12, 1)
 
     def end_occupancy(self):
         self.occupied = False
-        log(self.session, self, 11, -1)
+        log(self.session, self, 12, -1)
     
     def update_occupancy(self):
         if self.head_status_change == 1:
@@ -273,44 +287,36 @@ class Port:
                         print(f'Warning: Failed to start {self.type} port occupancy due to other port being occupied.')
                 if clearance:
                     self.start_occupancy()
-                    # Additional collateral to update trial_start_time and draw offer_time
-                    if self.type == 'wait' and self.available:  # first entry/occupancy given outer conditionals
+                    # Additional collateral to update trial information
+                    if self.type == 'Center' and self.available:
                         self.session.trial_on = True
                         self.session.trial_start_time = time.time()
-                        if self.session.offer_assignment_rewarded:  # if last offer time has led to a reward (completed)
-                            self.session.offer_time = self.session.offer_distribution.assign_offer_time(self.session.offer_pdf_type)
-                        log(self.session, self, 12, self.session.offer_time)
         if self.head_status == 0 and self.last_exit_time + self.flicker_tolerance < time.time() and self.occupied:
             self.end_occupancy()
 
     # Reward
     def check_reward(self):
-        if self.available and self.session.trial_on:  # assumes occupancy_onset != 0
-            if self.type == 'wait' and time.time() > self.occupancy_onset + self.delay:
-                self.reward_available = True
-            elif self.type == 'offer' and not self.reward_delivery:
-                self.reward_available = True
-        if self.reward_available:
+        if self.session.trial_on and self.available and not self.reward_delivered and self.type == 'Offer' or 'Wait':
+            self.session.reward_available_somewhere = True
             if not self.reward_message_printed: 
-                log(self.session, self, 6, 1)
+                log(self.session, self, 7, 1)
                 self.reward_message_printed = True
             if self.head_status == 1:
                 self.deliver_reward()
-                self.session.trial_on = False
     
     def deliver_reward(self):
         GPIO.output(self.reward_pin, GPIO.LOW)
-        self.reward_available = False
-        self.reward_delivery = True
+        log(self.session, self, 8, self.volume)
+        self.reward_delivered = True
         self.reward_present = True
         self.reward_time = time.time()
-        log(self.session, self, 7, None)
         self.n_rewards = self.n_rewards + 1
-        self.session.offer_assignment_rewarded = True  # mark this offer time as rewarded and animal will be granted a new offer time
+        # Whenever a reward is given, draws a new trial (replaces the offer_assignment_rewarded variable)
+        self.session.offer_reward, self.session.offer_time, self.session.wait_reward, self.session.wait_time = self.session.set_next_trial()
 
     def check_consumption(self):
         if self.reward_present and self.lick_status == 1:
-            log(self.session, self, 8, None)
+            log(self.session, self, 9, None)
             self.reward_present = False
             self.session.trial_on = False
 
@@ -353,16 +359,23 @@ class Session:
             self.camera = Camera()
         self.start_time = None
 
-        # Additional Variables
+        # Initializes Reward Availability and Time
+        self.offer_reward = False
+        self.offer_time = np.NAN
+        self.wait_reward = False
+        self.wait_time = np.NAN
+
+        # Additional Housekeeping Variables
         self.smooth_finish = False
         self.halted = False 
-        self.n_trial = -1  # how trials are counted depends on the session type
+        self.n_trial = -1  # +1 whenever Center becomes available
         self.since_trial_on = np.NAN
         self.n_occupancy = -1
         self.occupied_time = np.NAN
-        self.trial_on = False  # True when animal enters available wait port, False when consumes reward / leaves too early
+        self.sound_status = False
+        self.trial_on = False  # turns on: mouse enters Center, turns off: mouse gets rewarded / aborts a trial
         self.trial_start_time = np.NAN  # for timer purpose
-        self.offer_assignment_rewarded = True  # to keep track of each offer assignment (so that animals cannot keep drawing new offer times); initialize to True for the first trial
+        self.reward_available_somewhere = False  # to keep track of correct/incorrect exits
 
         # Offer Time Assignment for Session Type 11
         if self.session_type_code == '11':
@@ -371,6 +384,9 @@ class Session:
             self.last_decision = None  # updates whenever the mouse gets rewarded
             self.min_inc = min(session_parameters['increment_range'])
             self.max_inc = max(session_parameters['increment_range'])
+
+        # Draws for the First Trial
+        self.offer_reward, self.offer_time, self.wait_reward, self.wait_time = self.set_next_trial()
 
         # File Set-ups
         self.init_time = datetime.now()
@@ -532,6 +548,7 @@ class Session:
                 self.wait_volume = self.current_block.wait_volume
             else:
                 print('(!) Reaching the end of block instances... Session should end soon.')
+        log(self, None, 2, [offer_availability, offer_time, wait_availability, wait_time], additional=False)
         return offer_availability, offer_time, wait_availability, wait_time
 
 
