@@ -105,14 +105,29 @@ class Port:
         Port.instances.append(self)
 
         # GPIO Pins
-        self.buzzer_pin = 5
-        [self.led_pin, self.head_pin, self.lick_pin, self.reward_pin] = port_parameters['pins']
+        self.buzzer_pin = pinGlobal['sound']
+        if self.type == 'Center':
+            self.head_pin = pinCenter['head_pin']
+            self.lick_pin = pinCenter['lick_pin']
+            self.led_pin = pinCenter['LEDs']  # None
+            self.reward_pin = pinCenter['reward_pin']  # None
+        elif self.type == 'Offer':
+            self.head_pin = pinLeft['head_pin']
+            self.lick_pin = pinLeft['lick_pin']
+            self.led_pin = pinLeft['LEDs']  # including the left LED in the Center
+            self.reward_pin = pinLeft['reward_pin']
+        elif self.type == 'Wait':
+            self.head_pin = pinRight['head_pin']
+            self.lick_pin = pinRight['lick_pin']
+            self.led_pin = pinRight['LEDs']  # including the right LED in the Center
+            self.reward_pin = pinRight['reward_pin']
         GPIO.setup(self.buzzer_pin, GPIO.OUT)
-        GPIO.setup(self.led_pin, GPIO.OUT)
-        GPIO.output(self.led_pin, GPIO.LOW)
-        GPIO.setup(self.reward_pin, GPIO.OUT)
         GPIO.setup(self.head_pin, GPIO.IN)
         GPIO.setup(self.lick_pin, GPIO.IN)
+        if self.type == 'Offer' or 'Wait':
+            GPIO.setup(self.led_pin, GPIO.OUT)
+            GPIO.output(self.led_pin, GPIO.LOW)
+            GPIO.setup(self.reward_pin, GPIO.OUT)
 
         # Sensor Status
         self.head_status = GPIO.input(self.head_pin)
@@ -138,11 +153,16 @@ class Port:
         self.n_rewards = 0
 
     # Housekeeping
-    def buzzer_on(self, duration=0.2):
-        pwm = GPIO.PWM(self.buzzer_pin, 16000)
-        pwm.start(50)
-        time.sleep(duration)
-        pwm.stop()
+    def noise_on(self):
+        self.pwm = GPIO.PWM(self.buzzer_pin, 1000)
+        self.pwm.start(50)
+        while True:
+            freq = random.randint(1000, 5000)  # Random frequency between 1 kHz and 5 kHz
+            self.pwm.ChangeFrequency(freq)
+            time.sleep(0.01)
+        
+    def noise_off(self):
+        self.pwm.stop()
 
     def led_on(self):
         GPIO.output(self.led_pin, GPIO.HIGH)
@@ -192,7 +212,7 @@ class Port:
         self.head_status_update()
         self.lick_status_update()
 
-    # Behavioral Events
+    # Behavioral Events -- Port Specific
     def start_availability(self):
         if self.type == 'offer':
             self.buzzer_on()
@@ -217,7 +237,7 @@ class Port:
                 self.reward_available = False
         if self.type == 'wait':
             if not self.available and not self.session.trial_on and not self.occupied:  # start of every trial
-                self.start_availability()
+                self .start_availability()
             if self.available:
                 if self.occupied and not self.session.trial_on:  # reward at the wait port
                     self.end_availability()
