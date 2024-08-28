@@ -316,6 +316,8 @@ class Port:
         self.reward_present = True
         self.reward_time = time.time()
         self.n_rewards = self.n_rewards + 1
+        # Logs mouse's decision to Session
+        self.session.last_decision = self.type
         # Whenever a reward is given, draws a new trial (replaces the offer_assignment_rewarded variable)
         self.session.offer_reward, self.session.offer_time, self.session.wait_reward, self.session.wait_time = self.session.set_next_trial()
 
@@ -373,7 +375,7 @@ class Session:
         # Additional Housekeeping Variables
         self.smooth_finish = False
         self.halted = False 
-        self.n_trial = -1  # +1 whenever Center becomes available
+        self.n_trial = -1  # +1 whenever Center becomes available -- updated in Port.start_availability()
         self.since_trial_on = np.NAN
         self.n_occupancy = -1
         self.occupied_time = np.NAN
@@ -538,7 +540,7 @@ class Session:
                 offer_availability = True
                 if self.last_offer_time is None:  # first trial where offer time is needed
                     offer_time = self.initial_offer_time
-                else:  # re-assign offer time if not the first trial
+                else:  # re-assign offer time based on last_decision -- updated in Port.deliver_reward()
                     if self.last_decision == 'Offer':
                         offer_time = self.last_offer_time + random.uniform(self.min_inc, self.max_inc)
                     elif self.last_decision == 'Wait':
