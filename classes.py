@@ -108,21 +108,26 @@ class Port:
         self.buzzer_pin = pinGlobal['sound']
 
         if self.type == 'Center':
-            self.head_pin = pinCenter['head_pin']
-            self.lick_pin = pinCenter['lick_pin']
+            self.head_pin = pinCenter['head']
+            self.lick_pin = pinCenter['lick']
             self.led_pin = pinCenter['LEDs']  # None
-            self.reward_pin = pinCenter['reward_pin']  # None
+            self.reward_pin = pinCenter['reward']  # None
         elif self.type == 'Offer':
-            self.head_pin = pinLeft['head_pin']
-            self.lick_pin = pinLeft['lick_pin']
+            self.head_pin = pinLeft['head']
+            self.lick_pin = pinLeft['lick']
             self.led_pin = pinLeft['LEDs']  # including the left LED in the Center
-            self.reward_pin = pinLeft['reward_pin']
+            self.reward_pin = pinLeft['reward']
         elif self.type == 'Wait':
-            self.head_pin = pinRight['head_pin']
-            self.lick_pin = pinRight['lick_pin']
+            self.head_pin = pinRight['head']
+            self.lick_pin = pinRight['lick']
             self.led_pin = pinRight['LEDs']  # including the right LED in the Center
-            self.reward_pin = pinRight['reward_pin']
-        
+            if self.session.is_blocked:
+                self.all_reward_pin = pinRight['reward_blocked']
+                for i in range(len(self.all_reward_pin)):
+                    self.volume_reward_pin[self.volume[i]] = self.all_reward_pin[i]  # binds each volume to a reward pin
+            else:
+                self.reward_pin = pinRight['reward']
+
         GPIO.setup(self.head_pin, GPIO.IN)
         GPIO.setup(self.lick_pin, GPIO.IN)
 
@@ -407,7 +412,7 @@ class Session:
         event_header = 'session_time,n_trial,availability_time,n_occupancy,occupancy_time,port_name,port_availability,value,key'
         self.f_event.write('\n\n' + event_header + '\n')
 
-        # Establish Ports
+        # Establish Ports -- Port features become available!
         self.ports = []
         for port in range(len(port_parameters_list)):
             self.ports.append(Port(self, port + 1, port_parameters_list[port]))
@@ -432,10 +437,13 @@ class Session:
 
 
     def start(self):
+
         self.start_time = time.time()
         log(self, None, 0, 1, additional=False)
 
         if self.is_blocked:
+            self.blocks = []
+            
             for port_parameters in self.port_parameters_list:
                 if port_parameters['type'] == 'Wait':
                     list_wait_volumes = port_parameters['volume']
@@ -443,17 +451,24 @@ class Session:
             random.shuffle(self.shuffled_wait_volumes)
             self.n_blocks = len(self.shuffled_wait_volumes)
             self.block_length = self.total_time / self.n_blocks
+            
             if not isinstance(self.block_length, int):
                 raise blockLengthError
-            self.blocks = []
+            
+            # Shuffle volumes before updating Wait reward_pin
             for block_index in range(len(self.shuffled_wait_volumes)):
                 self.blocks.append(Block(self.shuffled_wait_volumes[block_index], self.block_length, block_index + 1))
+            
             # Move into the First Block
             self.block_n = 0  # for block progression purpose
             self.current_block = self.blocks[self.block_n]
             self.current_block.start_time = time.time()
             self.current_block.end_time = self.current_block.start_time + self.block_length * 60
             self.wait_volume = self.current_block.wait_volume  # binds the block volume back to the Session object for potential Port reference
+            for port in self.ports:
+                    if port.type == 'Wait':
+                        port.reward_pin = port.volume_reward_pin[self.wait_volume]  # updates reward pin
+
             # Add Block Order to Meta-data File
             try:
                 with open(self.meta_filename, 'r') as json_file:
@@ -546,6 +561,9 @@ class Session:
                 self.current_block.start_time = time.time()
                 self.current_block.end_time = self.current_block.start_time + self.block_length * 60
                 self.wait_volume = self.current_block.wait_volume
+                for port in self.ports:
+                    if port.type == 'Wait':
+                        port.reward_pin = port.volume_reward_pin[self.wait_volume]  # updates reward pin
             else:
                 print('(!) Reaching the end of block instances... Session should end soon.')
         log(self, None, 2, [offer_availability, offer_time, wait_availability, wait_time], additional=False)

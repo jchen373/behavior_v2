@@ -26,5 +26,6 @@ pinRight = {  # now Wait
     'LEDs': [20, 21, 24],
     'head': 19,
     'lick': 26,
-    'reward': 5
+    'reward': 9,
+    'reward_blocked': [10, 9, 11]  # blocks -> order follows volume
 }
