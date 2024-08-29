@@ -1,9 +1,3 @@
-'''
-Last updated: 8-19-2024
-All the auxiliary methods that do not belong to a specific class.
-'''
-
-
 import time
 
 

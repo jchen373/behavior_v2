@@ -16,7 +16,7 @@ Tentative training plan:
 import os
 import tkinter as tk
 from tkinter import ttk
-from classes import *
+from infrastructure.classes import *
 
 
 def main():
@@ -245,22 +245,22 @@ session_type_label.grid(row=2, column=0, padx=10, pady=10)
 session_type_menu = ttk.Combobox(root, textvariable=session_type_entry)
 session_type_menu['values'] = ("Stage 00 - Visual",
                        "Stage 01 - Audiovisual",
-                       "Stage 10 - Delay",
-                       "Stage 20 - Wait",
-                       "Stage 30 - Offer")
+                       "Stage 05 - Delay",
+                       "Stage 10 - Wait",
+                       "Stage 11 - Offer")
 session_type_menu.grid(row=2, column=1, padx=10, pady=10)
-session_type_entry.trace_add('w', update_defaults)  # Bind the update_defaults function to the dropdown menu selection
+session_type_entry.trace_add('write', update_defaults)  # Bind the update_defaults function to the dropdown menu selection
 
 # Session Type-Specific Fields Set-up
 delay_label = tk.Label(root, text="Wait Time:")
 delay_label.grid(row=3, column=0, padx=10, pady=10)
 delay_entry = tk.DoubleVar()
-delay_entry = tk.Entry(root)
+delay_entry = tk.Entry(root, textvariable=delay_entry)
 delay_entry.grid(row=3, column=1, padx=10, pady=10)
 session_duration_label = tk.Label(root, text="Session Duration:")
 session_duration_label.grid(row=4, column=0, padx=10, pady=10)
 session_duration_entry = tk.DoubleVar()
-session_duration_entry = tk.Entry(root)
+session_duration_entry = tk.Entry(root, textvariable=session_duration_entry)
 session_duration_entry.grid(row=4, column=1, padx=10, pady=10)
 
 # Start Button

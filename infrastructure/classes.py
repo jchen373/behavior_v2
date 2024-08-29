@@ -135,6 +135,7 @@ class Port:
             GPIO.setup(self.led_pin, GPIO.OUT)
             GPIO.output(self.led_pin, GPIO.LOW)
             GPIO.setup(self.reward_pin, GPIO.OUT)
+            GPIO.setup(self.reward_pin, GPIO.HIGH)
             
             # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
             self.reward_present = False
