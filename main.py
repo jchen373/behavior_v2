@@ -207,20 +207,16 @@ def update_defaults(*arg):
     session_type = session_type_entry.get()
     
     if session_type == 'Stage 00 - Visual':
-        delay_entry.set(0)
-        # session_duration_entry is user-specified
+        delay_var.set(0)
     elif session_type == 'Stage 01 - Audiovisual':
-        delay_entry.set(0)
-        # session_duration_entry is user-specified
+        delay_var.set(0)
     elif session_type == 'Stage 05 - Delay':
-        # delay_entry is user-specified (randomized)
-        session_duration_entry.set(45)
+        session_duration_var.set(45)
     elif session_type == 'Stage 10 - Wait':
-        # delay_entry is user-specified
-        session_duration_entry.set(45)
+        session_duration_var.set(45)
     elif session_type == 'Stage 11 - Offer':
-        delay_entry.set(10)
-        session_duration_entry.set(45)
+        delay_var.set(10)
+        session_duration_var.set(45)
 
 
 # Main Window
@@ -252,15 +248,17 @@ session_type_menu.grid(row=2, column=1, padx=10, pady=10)
 session_type_entry.trace_add('write', update_defaults)  # Bind the update_defaults function to the dropdown menu selection
 
 # Session Type-Specific Fields Set-up
+delay_var = tk.DoubleVar(value="")
+session_duration_var = tk.DoubleVar(value="")
+
 delay_label = tk.Label(root, text="Wait Time:")
 delay_label.grid(row=3, column=0, padx=10, pady=10)
-delay_entry = tk.DoubleVar()
-delay_entry = tk.Entry(root, textvariable=delay_entry)
+delay_entry = tk.Entry(root, textvariable=delay_var)
 delay_entry.grid(row=3, column=1, padx=10, pady=10)
+
 session_duration_label = tk.Label(root, text="Session Duration:")
 session_duration_label.grid(row=4, column=0, padx=10, pady=10)
-session_duration_entry = tk.DoubleVar()
-session_duration_entry = tk.Entry(root, textvariable=session_duration_entry)
+session_duration_entry = tk.Entry(root, textvariable=session_duration_var)
 session_duration_entry.grid(row=4, column=1, padx=10, pady=10)
 
 # Start Button

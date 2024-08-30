@@ -1,8 +1,8 @@
 from datetime import datetime
 from libcamera import controls
 from picamera2 import Picamera2, Preview
-from helpers import *
-from pin_assignment import *
+from .helpers import *
+from .pin_assignment import *
 import json
 import numpy as np
 import os
@@ -43,19 +43,27 @@ class Block:
 
 class Camera:
 
-    def __init__(self):
+    def __init__(self, picture_folder, mouse_name):
         self.picam2 = Picamera2()
         preview_config = self.picam2.create_preview_configuration(main={"size": (1280, 720)})
         self.picam2.configure(preview_config)
         self.camera_on = False
         self.frames_taken = int(0)
+
+        session_time = datetime.now()
+        session_datetime = session_time.strftime("%Y%m%d%H%M%S")
+        
+        self.path_save_picture = os.path.join(picture_folder, mouse_name, session_datetime)
+        if not os.path.exists(self.path_save_picture):
+            os.makedirs(self.path_save_picture)
+            print(f"Created path: {self.path_save_picture}")
     
     def on(self):
         self.picam2.start(show_preview=True)  # may use self.picam2.start_preview(Preview.QTGL)
         self.picam2.set_controls({"AfMode":controls.AfModeEnum.Continuous})
         self.camera_on = True
 
-    def configure_picture(self, picture_folder, mouse_name):
+    def configure_picture(self):
         picture_config = self.picam2.create_still_configuration(
             main={
                 "size": (1920, 1080),  # up to 60 fps
@@ -65,13 +73,6 @@ class Camera:
         )
         self.picam2.configure(picture_config)
         self.picam2.set_controls({"ExposureTime": 50000, "AnalogueGain": 1.5})
-
-        session_time = datetime.now()
-        session_datetime = session_time.strftime("%Y%m%d%H%M%S")
-        self.path_save_picture = os.path.join(picture_folder, mouse_name, session_datetime)
-        if not os.path.exists(self.path_save_picture):
-            os.makedirs(self.path_save_picture)
-            print(f"Created path: {self.path_save_picture}")
     
     def take_pucture(self):
         picture_timestamp = time.time()
@@ -95,7 +96,7 @@ class Port:
 
     def __init__(self, session, index, port_parameters):
         self.session = session
-        self.index = index
+        self.index = index  # may be legacy
         self.type = port_parameters['type']
         self.available = port_parameters['availability']
         self.delay_mode = port_parameters['delay_mode']
@@ -131,18 +132,14 @@ class Port:
         GPIO.setup(self.head_pin, GPIO.IN)
         GPIO.setup(self.lick_pin, GPIO.IN)
 
-        if self.type == 'Offer' or 'Wait':
-            GPIO.setup(self.led_pin, GPIO.OUT)
-            GPIO.output(self.led_pin, GPIO.LOW)
-            GPIO.setup(self.reward_pin, GPIO.OUT)
-            GPIO.setup(self.reward_pin, GPIO.HIGH)
-            
-            # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
-            self.reward_present = False
-            self.reward_delivered = False
-            self.reward_message_printed = False
-            self.reward_time = float(0)
-            self.n_rewards = 0
+        if self.type in ('Offer', 'Wait'):
+            try:
+                GPIO.setup(self.led_pin, GPIO.OUT)
+                GPIO.output(self.led_pin, GPIO.LOW)
+                GPIO.setup(self.reward_pin, GPIO.OUT)
+                GPIO.setup(self.reward_pin, GPIO.HIGH)
+            except ValueError:
+                print(f"Please double-check for pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
         
         elif self.type == 'Center':
             # Sound set-up -- bound to Center
@@ -154,6 +151,13 @@ class Port:
         self.head_status = GPIO.input(self.head_pin)
         self.lick_status = GPIO.input(self.lick_pin)
         self.led_status = False
+
+        # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
+        self.reward_present = False
+        self.reward_delivered = False
+        self.reward_message_printed = False
+        self.reward_time = float(0)
+        self.n_rewards = 0
 
         # Within-trial Variables
         self.occupied = False
@@ -176,14 +180,20 @@ class Port:
             self.session.sound_status = False
 
     def led_on(self):
-        GPIO.output(self.led_pin, GPIO.HIGH)
-        self.led_status = True
-        log(self.session, self, 4, 1, p=False)
+        try:
+            GPIO.output(self.led_pin, GPIO.HIGH)
+            self.led_status = True
+            log(self.session, self, 4, 1, p=False)
+        except ValueError:
+            print(f"Some problems with the pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
 
     def led_off(self):
-        GPIO.output(self.led_pin, GPIO.LOW)
-        self.led_status = False
-        log(self.session, self, 4, -1, p=False)
+        try:
+            GPIO.output(self.led_pin, GPIO.LOW)
+            self.led_status = False
+            log(self.session, self, 4, -1, p=False)
+        except ValueError:
+            print(f"Some problems with the pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
 
     def led_update(self):
         if self.available and self.led_status:
@@ -221,7 +231,7 @@ class Port:
     def housekeeping(self):
         if self.type == 'Center':
             self.sound_update()
-        elif self.type == 'Offer' or 'Wait':
+        elif self.type in ('Offer', 'Wait'):
             self.reward_reset()
             self.led_update()
         self.head_status_update()
@@ -234,7 +244,7 @@ class Port:
         if self.type == 'Center':
             self.session.n_trial += 1
             self.session.available_time = self.availability_onset
-        elif self.type == 'Offer' or 'Wait':
+        elif self.type in ('Offer', 'Wait'):
             # Resets some reward variables
             self.reward_message_printed = False
             self.reward_delivered = False
@@ -302,7 +312,7 @@ class Port:
 
     # Reward
     def check_reward(self):
-        if self.session.trial_on and self.available and not self.reward_delivered and self.type == 'Offer' or 'Wait':
+        if self.session.trial_on and self.available and not self.reward_delivered and self.type in ('Offer', 'Wait'):
             self.session.reward_available_somewhere = True
             if not self.reward_message_printed: 
                 log(self.session, self, 7, 1)
@@ -346,6 +356,7 @@ class Session:
         self.cohort = cohort
         self.rig = rig
         self.path_save_file = path_save_file
+        self.path_save_picture = path_save_file + "/videos"
 
         # Extract Session Parameters
         self.session_type_code = session_parameters['stage']
@@ -355,6 +366,7 @@ class Session:
         self.audio_cue_on = session_parameters['audio']
         self.visual_cue_on = session_parameters['visual']
         self.allow_false_entry = session_parameters['allow_false_entry']
+        self.session_parameters = session_parameters
 
         self.port_parameters_list = port_parameters_list
         self.total_time = total_time
@@ -364,7 +376,7 @@ class Session:
         self.view = view
         self.record = record
         if view:
-            self.camera = Camera()
+            self.camera = Camera(self.path_save_picture, self.mouse)
         self.start_time = None
 
         # Initializes Reward Availability and Time
@@ -393,9 +405,6 @@ class Session:
             self.min_inc = min(session_parameters['increment_range'])
             self.max_inc = max(session_parameters['increment_range'])
 
-        # Draws for the First Trial
-        self.offer_reward, self.offer_time, self.wait_reward, self.wait_time = self.set_next_trial()
-
         # File Set-ups
         self.init_time = datetime.now()
         self.init_datetime = self.init_time.strftime("%Y%m%d%H%M%S")
@@ -419,7 +428,7 @@ class Session:
         self.ports = []
         for port in range(len(port_parameters_list)):
             self.ports.append(Port(self, port + 1, port_parameters_list[port]))
-        print(str(len(self.ports)) + ' ports initialized')
+        print(f"\nSuccessfully initialize {str(len(self.ports))} ports.\n")
 
         # Write Meta-data and Event Log Header
         meta_content = {
@@ -437,6 +446,9 @@ class Session:
             meta_content[f"port{i+1}"] = self.ports[i].parameters
         with open(self.meta_filename, 'w') as json_file:
             json.dump(meta_content, json_file, indent=4)
+
+        # Draws for the First Trial -- at last -- to make sure all variables are properly set
+        self.offer_reward, self.offer_time, self.wait_reward, self.wait_time = self.set_next_trial()
 
 
     def start(self):
@@ -499,7 +511,7 @@ class Session:
     def set_next_trial(self):
         ''' doesn't actually start the trial, but randomizes and draws all specs needed
             do not use - if trial was aborted - will lead to a rabbit hole of re-assigning offer times '''
-        if self.session_type_code == '00' or '01':  # cue association stage, random port becomes available, no delay
+        if self.session_type_code in ('00', '01'):  # cue association stage, random port becomes available, no delay
             trial_type = random.choice(["Offer", "Wait"])  # assumes 50/50 chance
             if trial_type == "Offer":
                 offer_availability = True

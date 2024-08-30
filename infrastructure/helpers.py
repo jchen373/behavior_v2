@@ -12,9 +12,9 @@ def log(session, port, event_code, event_status, additional=True, p=True):
         if additional:
             available_time = time.time() - session.available_time
             occupied_time = time.time() - session.occupied_time
-            log_string = f'{session_time},{session.n_wait_avail},{available_time},{session.n_occupancy},{occupied_time},{port.name},{port.available},{event_code},{event_status}'
+            log_string = f'{session_time},{session.n_trial},{available_time},{session.n_occupancy},{occupied_time},{port.type},{port.available},{event_code},{event_status}'
         else:
-            log_string = f'{session_time},nan,nan,nan,nan,{port.name},{port.availability},{event_code},{event_status}'
+            log_string = f'{session_time},nan,nan,nan,nan,{port.type},{port.availability},{event_code},{event_status}'
         
         if additional and p:
             printed_a = 'O' if port.available else 'X'
@@ -31,7 +31,7 @@ def log(session, port, event_code, event_status, additional=True, p=True):
                          10: 'Camera',
                          11: 'Port',
                          12: 'Occp'}
-            print(f'{time.strftime("%H:%M:%S")}   Trial {session.n_wait_avail}   Port {port.name} {printed_a}   {printed_b[event_code]} {event_status}')
+            print(f'{time.strftime("%H:%M:%S")}   Trial {session.n_trial}   Port {port.type} {printed_a}   {printed_b[event_code]} {event_status}')
         elif p:
             print(log_string)
     
