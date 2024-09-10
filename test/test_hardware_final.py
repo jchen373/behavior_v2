@@ -34,8 +34,9 @@ class Test:
         """Set up GPIO pins."""
         # LED pins
         self.led_pins = [
-            pinLeft['LEDs'][0], pinLeft['LEDs'][1], pinLeft['LEDs'][2],
-            pinRight['LEDs'][0], pinRight['LEDs'][1], pinRight['LEDs'][2]
+            pinLeft['LEDs'][0], pinLeft['LEDs'][1], 
+            pinCenter['LEDs'][0],pinCenter['LEDs'][1], 
+            pinRight['LEDs'][0], pinRight['LEDs'][1]
         ]
 
         # Sensor pins
@@ -67,10 +68,12 @@ class Test:
 
     def test_led(self, event=None):
         """Test method to control LEDs."""
-        print("Press [D] for demo LED sequence (left >> right);\nPress [L] to control left LEDs; [R] for right LEDs.")
+        print("Press [D] for demo LED sequence;\nPress [L], [C], and [R] to control corresponding port's LEDs.")
         self.root.bind('<KeyPress-d>', self.led_demo)
         self.root.bind('<KeyPress-l>', lambda event: self.control_leds(pinLeft['LEDs'], GPIO.HIGH))
         self.root.bind('<KeyRelease-l>', lambda event: self.control_leds(pinLeft['LEDs'], GPIO.LOW))
+        self.root.bind('<KeyPress-c>', lambda event: self.control_leds(pinCenter['LEDs'], GPIO.HIGH))
+        self.root.bind('<KeyRelease-c>', lambda event: self.control_leds(pinCenter['LEDs'], GPIO.LOW))
         self.root.bind('<KeyPress-r>', lambda event: self.control_leds(pinRight['LEDs'], GPIO.HIGH))
         self.root.bind('<KeyRelease-r>', lambda event: self.control_leds(pinRight['LEDs'], GPIO.LOW))
 

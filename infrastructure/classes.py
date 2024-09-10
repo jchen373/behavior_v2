@@ -45,7 +45,7 @@ class Camera:
 
     def __init__(self, picture_folder, mouse_name):
         self.picam2 = Picamera2()
-        preview_config = self.picam2.create_preview_configuration(main={"size": (1280, 720)})
+        preview_config = self.picam2.create_preview_configuration(main={"size": (1280, 1280)})
         self.picam2.configure(preview_config)
         self.camera_on = False
         self.frames_taken = int(0)
@@ -59,7 +59,7 @@ class Camera:
             print(f"Created path: {self.path_save_picture}")
     
     def on(self):
-        self.picam2.start(show_preview=True)  # may use self.picam2.start_preview(Preview.QTGL)
+        self.picam2.start(show_preview=True)
         self.picam2.set_controls({"AfMode":controls.AfModeEnum.Continuous})
         self.camera_on = True
 
@@ -106,22 +106,22 @@ class Port:
         Port.instances.append(self)
 
         # GPIO Pins
-        self.buzzer_pin = pinGlobal['sound']
-
         if self.type == 'Center':
             self.head_pin = pinCenter['head']
             self.lick_pin = pinCenter['lick']
-            self.led_pin = pinCenter['LEDs']  # None
+            self.led_pin = pinCenter['LEDs']
             self.reward_pin = pinCenter['reward']  # None
         elif self.type == 'Offer':
             self.head_pin = pinLeft['head']
             self.lick_pin = pinLeft['lick']
-            self.led_pin = pinLeft['LEDs']  # including the left LED in the Center
+            self.led_pin = pinLeft['LEDs']
+            self.cue_pin = pinLeft['cue']  # Center Left LED
             self.reward_pin = pinLeft['reward']
         elif self.type == 'Wait':
             self.head_pin = pinRight['head']
             self.lick_pin = pinRight['lick']
-            self.led_pin = pinRight['LEDs']  # including the right LED in the Center
+            self.led_pin = pinRight['LEDs']
+            self.cue_pin = pinRight['cue']  # Center Right LED
             if self.session.is_blocked:
                 self.all_reward_pin = pinRight['reward_blocked']
                 for i in range(len(self.all_reward_pin)):
@@ -129,28 +129,23 @@ class Port:
             else:
                 self.reward_pin = pinRight['reward']
 
-        GPIO.setup(self.head_pin, GPIO.IN)
-        GPIO.setup(self.lick_pin, GPIO.IN)
-
-        if self.type in ('Offer', 'Wait'):
-            try:
-                GPIO.setup(self.led_pin, GPIO.OUT)
-                GPIO.output(self.led_pin, GPIO.LOW)
+        try:
+            GPIO.setup(self.head_pin, GPIO.IN)
+            GPIO.setup(self.lick_pin, GPIO.IN)
+            GPIO.setup(self.led_pin, GPIO.OUT)
+            GPIO.output(self.led_pin, GPIO.LOW)
+            if self.type in ('Offer', 'Wait'):
                 GPIO.setup(self.reward_pin, GPIO.OUT)
-                GPIO.setup(self.reward_pin, GPIO.HIGH)
-            except ValueError:
-                print(f"Please double-check for pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
-        
-        elif self.type == 'Center':
-            # Sound set-up -- bound to Center
-            GPIO.setup(self.buzzer_pin, GPIO.OUT)
-            self.pwm = GPIO.PWM(self.buzzer_pin, 5000)
-            self.session.sound_status = True
+                GPIO.output(self.reward_pin, GPIO.HIGH)
+        except ValueError:
+            print(f"Please double-check for pins...\n    Port: {self.type}\n    Head: {self.head_pin}\n    Lick: {self.lick_pin}\n    LEDs: {self.led_pin}\n    Pump: {self.reward_pin}")
 
-        # Sensor Status
+        # Port Status
         self.head_status = GPIO.input(self.head_pin)
         self.lick_status = GPIO.input(self.lick_pin)
         self.led_status = False
+        self.cue_status = False
+        self.session.sound_status = True
 
         # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
         self.reward_present = False
@@ -169,38 +164,59 @@ class Port:
         self.occupancy_onset = float(0)
 
     # Housekeeping
-    def sound_update(self):
+    def buzzer_status_update(self):
         if self.session.trial_on and not self.session.sound_status:
-            self.pwm.start(50)
+            self.session.pwm.start(50)
             log(self.session, None, 3, 1)
             self.session.sound_status = True
         if not self.session.trial_on and self.session.sound_status:
-            self.pwm.stop()
+            self.session.pwm.stop()
             log(self.session, None, 3, -1)
             self.session.sound_status = False
 
     def led_on(self):
-        try:
-            GPIO.output(self.led_pin, GPIO.HIGH)
-            self.led_status = True
-            log(self.session, self, 4, 1, p=False)
-        except ValueError:
-            print(f"Some problems with the pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
+        GPIO.output(self.led_pin, GPIO.HIGH)
+        self.led_status = True
+        log(self.session, self, 4, 1, p=True)
 
     def led_off(self):
-        try:
-            GPIO.output(self.led_pin, GPIO.LOW)
-            self.led_status = False
-            log(self.session, self, 4, -1, p=False)
-        except ValueError:
-            print(f"Some problems with the pins...\nPort: {self.type}\nLEDs: {self.led_pin}\nPump: {self.reward_pin}")
+        GPIO.output(self.led_pin, GPIO.LOW)
+        self.led_status = False
+        log(self.session, self, 4, -1, p=True)
 
-    def led_update(self):
-        if self.available and self.led_status:
-            self.led_off()
-        if not self.available and not self.led_status:
+    def led_status_update(self):
+        if not self.led_status and self.available and self.head_status == 0:
+            # if self.type in ('Offer', 'Wait'):
+            #     self.led_on()
+            # elif not self.session.trial_on:  # prevents Center LEDs to come back on when exiting to obtain a reward
             self.led_on()
+        if self.led_status:
+            if self.head_status == 1 or not self.available:
+                self.led_off()
 
+    def cue_on(self):
+        """ for non-Center only """
+        GPIO.output(self.cue_pin, GPIO.HIGH)
+        self.cue_status = True
+        log(self.session, self, 4, 2, p=True)
+
+    def cue_off(self):
+        """ for non-Center only """
+        GPIO.output(self.cue_pin, GPIO.LOW)
+        self.cue_status = False
+        log(self.session, self, 4, -2, p=True)
+    
+    def cue_status_update(self):
+        """ for non-Center only -- controls Center Port cue """
+        if self.type in ('Offer', 'Wait'):
+            if not self.session.trial_on and self.cue_status:  # resets cue at the end of each trial
+                self.cue_off()
+            else:
+                if self.available and not self.cue_status:
+                    self.cue_on()
+                if not self.available and self.cue_status:
+                    self.cue_off()
+ 
     def head_status_update(self):
         self.head_status_change = GPIO.input(self.head_pin) - self.head_status
         self.head_status += self.head_status_change
@@ -229,15 +245,16 @@ class Port:
             self.reward_message_printed = False
 
     def housekeeping(self):
-        if self.type == 'Center':
-            self.sound_update()
-        elif self.type in ('Offer', 'Wait'):
-            self.reward_reset()
-            self.led_update()
+        if self.session.session_type_code != '00':
+            self.buzzer_status_update()
+        self.led_status_update()
+        self.cue_status_update()  # should always come after led_status_update() to overwrite led_off()
         self.head_status_update()
         self.lick_status_update()
+        if self.type in ('Offer', 'Wait'):
+            self.reward_reset()
 
-    # Behavioral Events
+    # Behavioral Events 
     def start_availability(self):
         self.available = True
         self.availability_onset = time.time()
@@ -267,17 +284,20 @@ class Port:
                 else:
                     self.end_availability()
                     self.session.trial_on = False  # forced restart of a trial
+                    print('------------TRIAL INACTIVE------------')
         if self.type == 'Offer':
             # New offer becomes available
-            if not self.available and self.session.trial_on and time.time() >= self.session.trial_start_time + self.session.offer_time:
-                self.start_availability()
+            if not self.available and self.session.trial_on and self.session.offer_reward:
+                if time.time() >= self.session.trial_start_time + self.session.offer_time:
+                    self.start_availability()
             # Mouse consumes the Offer / Offer expires when trial ends
             if (self.available and self.reward_delivered and not self.reward_present) or (self.available and not self.session.trial_on):
                 self.end_availability()
         if self.type == 'Wait':
             # Wait ends when timer hits
-            if not self.available and self.session.trial_on and time.time() >= self.session.trial_start_time + self.session.wait_time:
-                self.start_availability()
+            if not self.available and self.session.trial_on and self.session.wait_reward:
+                if time.time() >= self.session.trial_start_time + self.session.wait_time:
+                    self.start_availability()
             # Mouse consumes the Wait reward / Wait reward expires when trial ends
             if (self.available and self.reward_delivered and not self.reward_present) or (self.available and not self.session.trial_on):
                 self.end_availability()
@@ -303,9 +323,10 @@ class Port:
                         print(f'Warning: Failed to start {self.type} port occupancy due to other port being occupied.')
                 if clearance:
                     self.start_occupancy()
-                    # Additional collateral to update trial information
-                    if self.type == 'Center' and self.available:
+                    # Additional collateral to update trial information -- should prevent Offer/Wait from being available before trial is on
+                    if self.type == 'Center' and self.available and self.head_status_change == 1:  # first entry of a trial
                         self.session.trial_on = True
+                        print('------------TRIAL ACTIVE------------')
                         self.session.trial_start_time = time.time()
         if self.head_status == 0 and self.last_exit_time + self.flicker_tolerance < time.time() and self.occupied:
             self.end_occupancy()
@@ -321,7 +342,10 @@ class Port:
                 self.deliver_reward()
     
     def deliver_reward(self):
-        GPIO.output(self.reward_pin, GPIO.LOW)
+        try:
+            GPIO.output(self.reward_pin, GPIO.LOW)
+        except RuntimeError:
+            print(f"Something is wrong...\nPort: {self.type}\nPump: {self.reward_pin}")
         log(self.session, self, 8, self.volume)
         self.reward_delivered = True
         self.reward_present = True
@@ -329,14 +353,15 @@ class Port:
         self.n_rewards = self.n_rewards + 1
         # Logs mouse's decision to Session
         self.session.last_decision = self.type
-        # Whenever a reward is given, draws a new trial (replaces the offer_assignment_rewarded variable)
-        self.session.offer_reward, self.session.offer_time, self.session.wait_reward, self.session.wait_time = self.session.set_next_trial()
 
     def check_consumption(self):
         if self.reward_present and self.lick_status == 1:
             log(self.session, self, 9, None)
             self.reward_present = False
             self.session.trial_on = False
+            print('------------TRIAL INACTIVE------------')
+            # Whenever a trial ends, draw a new trial (replaces the offer_assignment_rewarded variable)
+            self.session.offer_reward, self.session.offer_time, self.session.wait_reward, self.session.wait_time = self.session.set_next_trial()
 
     # Shell
     def portchecks(self):
@@ -378,6 +403,7 @@ class Session:
         if view:
             self.camera = Camera(self.path_save_picture, self.mouse)
         self.start_time = None
+        self.available_time = None
 
         # Initializes Reward Availability and Time
         self.offer_reward = False
@@ -430,6 +456,11 @@ class Session:
             self.ports.append(Port(self, port + 1, port_parameters_list[port]))
         print(f"\nSuccessfully initialize {str(len(self.ports))} ports.\n")
 
+        # Create PWM -> buzzer binds to the Session
+        self.buzzer_pin = pinGlobal['sound']
+        GPIO.setup(self.buzzer_pin, GPIO.OUT)
+        self.pwm = GPIO.PWM(self.buzzer_pin, 5000)
+
         # Write Meta-data and Event Log Header
         meta_content = {
             "mouse": self.mouse,
@@ -481,8 +512,8 @@ class Session:
             self.current_block.end_time = self.current_block.start_time + self.block_length * 60
             self.wait_volume = self.current_block.wait_volume  # binds the block volume back to the Session object for potential Port reference
             for port in self.ports:
-                    if port.type == 'Wait':
-                        port.reward_pin = port.volume_reward_pin[self.wait_volume]  # updates reward pin
+                if port.type == 'Wait':
+                    port.reward_pin = port.volume_reward_pin[self.wait_volume]  # updates reward pin
 
             # Add Block Order to Meta-data File
             try:
@@ -528,13 +559,19 @@ class Session:
             if trial_type == "Offer":
                 offer_availability = True
                 wait_availability = False
-                offer_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+                try:
+                    offer_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+                except TypeError:
+                    print(f'Something is wrong...\nMax Delay: {self.delay_max}')
                 wait_time = None
             elif trial_type == "Wait":
                 offer_availability = False
                 wait_availability = True
                 offer_time = None
-                wait_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+                try:
+                    wait_time = random.uniform(0.9 * self.delay_max, self.delay_max)
+                except TypeError:
+                    print(f'Something is wrong...\nMax Delay: {self.delay_max}')
         if self.session_type_code == '10':  # task structure sets in place, wait delay -> max
             if random.uniform(0, 1) > self.offer_wait_frequency[0]:  # if Offer on
                 offer_availability = True
@@ -588,15 +625,16 @@ class Session:
     def end(self):
         log(self, None, 0, -1, additional=False)
         session_rewarded = float(0)
-        if self.view:
-            self.camera.shutdown()
+        print(f'\n********Number of Rewards********')
         for port in self.ports:
             port.led_off()
-            session_rewarded += port.n_rewards * port.volume
-            print(f'\n********Number of Rewards********')
-            if port.type != 'Center':
-                print(f'\n{port.type} Port: {port.n_rewards}')
+            if port.type in ('Offer', 'Wait'):
+                session_rewarded += port.n_rewards * port.volume
+                print(f'{port.type} Port: {port.n_rewards}')
         print(f'Total Water: {session_rewarded}-uL')
+
+        if self.view:
+            self.camera.shutdown()
 
         if self.halted:
             print('\n(!) Session ended due to keyboard interruption.')
@@ -605,7 +643,7 @@ class Session:
         else:
             print('\n(!) Session ended due to an error.')
         
-        self.f.close()
+        self.f_event.close()
 
     def check_timeout(self):
         for port in self.ports:
@@ -620,11 +658,11 @@ class Session:
     def run_session(self):
         try:
             self.start()
-            run(self, self.start_time, self.total_time, self.ports)
+            run(self)
             self.smooth_finish = True
         except KeyboardInterrupt:
             self.halted = True
         finally:
             if not self.aborted:
                 self.end()
-                GPIO.cleanup()
+            GPIO.cleanup()

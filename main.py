@@ -16,6 +16,7 @@ Tentative training plan:
 import os
 import tkinter as tk
 from tkinter import ttk
+import tkinter.font as tkFont
 from infrastructure.classes import *
 
 
@@ -31,7 +32,8 @@ def main():
     wait_delay = delay_entry.get()
     session_duration = session_duration_entry.get()
     session_type = session_type_entry.get()
-    print(f'Mouse: JC{mouse_name} \n Weight: {animal_weight} (g) \n Delay: {wait_delay} (s) \n Session Length: {session_duration} (min) \n Session Type: {session_type}')
+    print(f'\n********Session Information********')
+    print(f'Mouse: JC{mouse_name} \nWeight: {animal_weight} (g) \nDelay: {wait_delay} (s) \nSession Length: {session_duration} (min) \nSession Type: {session_type}\n')
 
     if mouse_name in current_animals:
         cohort = current_cohort
@@ -108,7 +110,7 @@ def main():
             'stage': '05',
             'block': False,
             'offer_wait_frequency': [0.5, 0.5],  # not flexible in classes.py
-            'delay_max': None,  # set by user, 0->5?
+            'delay_max': float(wait_delay),  # set by user, 0->5?
             'audio': True,
             'visual': True,
             'allow_false_entry': True
@@ -139,7 +141,7 @@ def main():
             'stage': '10',
             'block': False,
             'offer_wait_frequency': [0.25, 1],  # 75% forced Wait trials
-            'delay_max': None,  # progressively lengthens across sessions, 5->10?
+            'delay_max': float(wait_delay),  # progressively lengthens across sessions, 5->10?
             'audio': True,
             'visual': True,
             'allow_false_entry': False
@@ -225,11 +227,11 @@ root.title("Start Training!")
 
 # Mouse Information
 mouse_name_label = tk.Label(root, text="Mouse Name:")
-mouse_name_label.grid(row=0, column=0, padx=10, pady=10)
+mouse_name_label.grid(row=0, column=0, padx=10, pady=10, sticky='e')
 mouse_name_entry = tk.Entry(root)
 mouse_name_entry.grid(row=0, column=1, padx=10, pady=10)
 weight_label = tk.Label(root, text="Weight:")
-weight_label.grid(row=1, column=0, padx=10, pady=10)
+weight_label.grid(row=1, column=0, padx=10, pady=10, sticky='e')
 weight_entry = tk.Entry(root)
 weight_entry.grid(row=1, column=1, padx=10, pady=10)
 
@@ -237,7 +239,7 @@ weight_entry.grid(row=1, column=1, padx=10, pady=10)
 session_type_entry = tk.StringVar()
 session_type_entry.set("")  # Default: Empty
 session_type_label = tk.Label(root, text="Session Type:")
-session_type_label.grid(row=2, column=0, padx=10, pady=10)
+session_type_label.grid(row=2, column=0, padx=10, pady=10, sticky='e')
 session_type_menu = ttk.Combobox(root, textvariable=session_type_entry)
 session_type_menu['values'] = ("Stage 00 - Visual",
                        "Stage 01 - Audiovisual",
@@ -252,12 +254,12 @@ delay_var = tk.DoubleVar(value="")
 session_duration_var = tk.DoubleVar(value="")
 
 delay_label = tk.Label(root, text="Wait Time:")
-delay_label.grid(row=3, column=0, padx=10, pady=10)
+delay_label.grid(row=3, column=0, padx=10, pady=10, sticky='e')
 delay_entry = tk.Entry(root, textvariable=delay_var)
 delay_entry.grid(row=3, column=1, padx=10, pady=10)
 
 session_duration_label = tk.Label(root, text="Session Duration:")
-session_duration_label.grid(row=4, column=0, padx=10, pady=10)
+session_duration_label.grid(row=4, column=0, padx=10, pady=10, sticky='e')
 session_duration_entry = tk.Entry(root, textvariable=session_duration_var)
 session_duration_entry.grid(row=4, column=1, padx=10, pady=10)
 
