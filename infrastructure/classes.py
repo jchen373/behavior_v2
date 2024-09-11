@@ -43,7 +43,7 @@ class Block:
 
 class Camera:
 
-    def __init__(self, picture_folder, mouse_name):
+    def __init__(self, picture_folder, mouse_name, record=False):
         self.picam2 = Picamera2()
         preview_config = self.picam2.create_preview_configuration(main={"size": (1280, 1280)})
         self.picam2.configure(preview_config)
@@ -53,10 +53,12 @@ class Camera:
         session_time = datetime.now()
         session_datetime = session_time.strftime("%Y%m%d%H%M%S")
         
-        self.path_save_picture = os.path.join(picture_folder, mouse_name, session_datetime)
-        if not os.path.exists(self.path_save_picture):
-            os.makedirs(self.path_save_picture)
-            print(f"Created path: {self.path_save_picture}")
+        self.record = record
+        if self.record:
+            self.path_save_picture = os.path.join(picture_folder, mouse_name, session_datetime)
+            if not os.path.exists(self.path_save_picture):
+                os.makedirs(self.path_save_picture)
+                print(f"Created path: {self.path_save_picture}")
     
     def on(self):
         self.picam2.start(show_preview=True)
@@ -87,7 +89,8 @@ class Camera:
         if self.camera_on:
             self.off()
         self.picam2.stop()
-        print(f"\n{self.frames_taken} frames have been saved to {self.path_save_picture}")
+        if self.record:
+            print(f"\n{self.frames_taken} frames have been saved to {self.path_save_picture}")
 
 
 class Port:
@@ -145,7 +148,7 @@ class Port:
         self.lick_status = GPIO.input(self.lick_pin)
         self.led_status = False
         self.cue_status = False
-        self.session.sound_status = True
+        self.session.sound_status = False
 
         # Reward-related Variables; self.reward_available deleted, since self.available now equals reward
         self.reward_present = False
@@ -165,11 +168,11 @@ class Port:
 
     # Housekeeping
     def buzzer_status_update(self):
-        if self.session.trial_on and not self.session.sound_status:
+        if not self.session.trial_on and not self.session.sound_status:
             self.session.pwm.start(50)
             log(self.session, None, 3, 1)
             self.session.sound_status = True
-        if not self.session.trial_on and self.session.sound_status:
+        if self.session.trial_on and self.session.sound_status:
             self.session.pwm.stop()
             log(self.session, None, 3, -1)
             self.session.sound_status = False
@@ -177,18 +180,15 @@ class Port:
     def led_on(self):
         GPIO.output(self.led_pin, GPIO.HIGH)
         self.led_status = True
-        log(self.session, self, 4, 1, p=True)
+        log(self.session, self, 4, 1, p=False)
 
     def led_off(self):
         GPIO.output(self.led_pin, GPIO.LOW)
         self.led_status = False
-        log(self.session, self, 4, -1, p=True)
+        log(self.session, self, 4, -1, p=False)
 
     def led_status_update(self):
-        if not self.led_status and self.available and self.head_status == 0:
-            # if self.type in ('Offer', 'Wait'):
-            #     self.led_on()
-            # elif not self.session.trial_on:  # prevents Center LEDs to come back on when exiting to obtain a reward
+        if not self.led_status and self.available and not self.occupied:  # not self.occupied instead of self.head_status == 0 IS ESSENTIAL!
             self.led_on()
         if self.led_status:
             if self.head_status == 1 or not self.available:
@@ -198,13 +198,13 @@ class Port:
         """ for non-Center only """
         GPIO.output(self.cue_pin, GPIO.HIGH)
         self.cue_status = True
-        log(self.session, self, 4, 2, p=True)
+        log(self.session, self, 4, 2, p=False)
 
     def cue_off(self):
         """ for non-Center only """
         GPIO.output(self.cue_pin, GPIO.LOW)
         self.cue_status = False
-        log(self.session, self, 4, -2, p=True)
+        log(self.session, self, 4, -2, p=False)
     
     def cue_status_update(self):
         """ for non-Center only -- controls Center Port cue """
@@ -277,12 +277,10 @@ class Port:
             if not self.available and not self.session.trial_on and not self.occupied:
                 self.start_availability()
             if self.available and self.session.trial_on and not self.occupied:
-                # Leaves from Center for a reward elsewhere
-                if self.session.reward_available_somewhere:
-                    self.end_availability()
-                # Leaves prematurely
-                else:
-                    self.end_availability()
+                # Regardless of the timing
+                self.end_availability()
+                # Specific to premature leaves
+                if not self.session.reward_available_somewhere:
                     self.session.trial_on = False  # forced restart of a trial
                     print('------------TRIAL INACTIVE------------')
         if self.type == 'Offer':
@@ -401,7 +399,7 @@ class Session:
         self.view = view
         self.record = record
         if view:
-            self.camera = Camera(self.path_save_picture, self.mouse)
+            self.camera = Camera(self.path_save_picture, self.mouse, record=record)
         self.start_time = None
         self.available_time = None
 
@@ -418,7 +416,7 @@ class Session:
         self.since_trial_on = np.NAN
         self.n_occupancy = -1
         self.occupied_time = np.NAN
-        self.sound_status = False
+        self.sound_status = None  # initialized under Port class
         self.trial_on = False  # turns on: mouse enters Center, turns off: mouse gets rewarded / aborts a trial
         self.trial_start_time = np.NAN  # for timer purpose
         self.reward_available_somewhere = False  # to keep track of correct/incorrect exits
