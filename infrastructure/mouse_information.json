@@ -3,11 +3,52 @@
     "mice": {
         "JC039": {
             "sex": "F",
-            "date_of_birth": "2024-06-10",
-            "weight_on_date": [20, "2024-08-23"],
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [21.14],
+            "dates_weighed": ["2024-09-10"],
             "tail_mark": "0",
+            "notes": "None"
+        },
+        "JC040": {
+            "sex": "F",
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [24.18],
+            "dates_weighed": ["2024-09-10"],
+            "tail_mark": "1",
+            "notes": "None"
+        },
+        "JC041": {
+            "sex": "F",
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [23.93],
+            "dates_weighed": ["2024-09-10"],
+            "tail_mark": "2",
+            "notes": "None"
+        },
+        "JC042": {
+            "sex": "M",
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [26.93],
+            "dates_weighed": ["2024-09-10"],
+            "tail_mark": "0",
+            "notes": "None"
+        },
+        "JC043": {
+            "sex": "M",
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [28.54],
+            "dates_weighed": ["2024-09-10"],
+            "tail_mark": "1",
+            "notes": "None"
+        },
+        "JC044": {
+            "sex": "M",
+            "date_of_birth": "2024-06-04",
+            "ad_lib_weights": [29.26],
+            "dates_weighed": ["2024-09-10"],
+            "tail_mark": "2",
             "notes": "None"
         }
     },
-    "last_updated": "2024-08-23"
+    "last_updated": "2024-09-11"
 }
