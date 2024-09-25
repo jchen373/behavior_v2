@@ -188,10 +188,10 @@ class Port:
         log(self.session, self, 4, -1, p=False)
 
     def led_status_update(self):
-        if not self.led_status and self.available and not self.occupied:  # not self.occupied instead of self.head_status == 0 IS ESSENTIAL!
+        if not self.led_status and self.available and not self.occupied:
             self.led_on()
         if self.led_status:
-            if self.head_status == 1 or not self.available:
+            if self.occupied or not self.available:
                 self.led_off()
 
     def cue_on(self):
@@ -318,7 +318,7 @@ class Port:
                 for port in self.session.ports:
                     if port is not self and port.occupied:
                         clearance = False
-                        print(f'Warning: Failed to start {self.type} port occupancy due to other port being occupied.')
+                        print(f'Warning: Failed to start {self.type} port occupancy due to {port.type} port being occupied.')
                 if clearance:
                     self.start_occupancy()
                     # Additional collateral to update trial information -- should prevent Offer/Wait from being available before trial is on
@@ -336,7 +336,7 @@ class Port:
             if not self.reward_message_printed: 
                 log(self.session, self, 7, 1)
                 self.reward_message_printed = True
-            if self.head_status == 1:
+            if self.occupied:  # hoping to avoid the weird LED flipping (?)
                 self.deliver_reward()
     
     def deliver_reward(self):
@@ -357,6 +357,7 @@ class Port:
             log(self.session, self, 9, None)
             self.reward_present = False
             self.session.trial_on = False
+            self.session.reward_available_somewhere = False
             print('------------TRIAL INACTIVE------------')
             # Whenever a trial ends, draw a new trial (replaces the offer_assignment_rewarded variable)
             self.session.offer_reward, self.session.offer_time, self.session.wait_reward, self.session.wait_time = self.session.set_next_trial()
@@ -616,7 +617,8 @@ class Session:
                         port.reward_pin = port.volume_reward_pin[self.wait_volume]  # updates reward pin
             else:
                 print('(!) Reaching the end of block instances... Session should end soon.')
-        log(self, None, 2, [offer_availability, offer_time, wait_availability, wait_time], additional=False)
+        compressed_trial_info = json.dumps([offer_availability, offer_time, wait_availability, wait_time])  # use "my_list = json.loads(serialized_list)" to deserialize
+        log(self, None, 2, compressed_trial_info, additional=False)
         return offer_availability, offer_time, wait_availability, wait_time
 
 

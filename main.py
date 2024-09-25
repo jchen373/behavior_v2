@@ -65,14 +65,14 @@ def main():
             'availability': False,
             'delay_mode': None,
             'flicker_tolerance': 0.15,
-            'volume': 1.5
+            'volume': 2
         }
         specWait = {
             'type': 'Wait',
             'availability': False,
             'delay_mode': None,
             'flicker_tolerance': 0.15,
-            'volume': 1.5
+            'volume': 2
         }
     elif session_type == 'Stage 01 - Audiovisual':
         specSession = {
@@ -96,14 +96,14 @@ def main():
             'availability': False,
             'delay_mode': None,
             'flicker_tolerance': 0.15,
-            'volume': 1.5
+            'volume': 2
         }
         specWait = {
             'type': 'Wait',
             'availability': False,
             'delay_mode': None,
             'flicker_tolerance': 0.15,
-            'volume': 1.5
+            'volume': 2
         }
     elif session_type == 'Stage 05 - Delay':
         specSession = {
@@ -119,21 +119,21 @@ def main():
             'type': 'Center',
             'availability': True,
             'delay_mode': None,
-            'flicker_tolerance': 0.15,
+            'flicker_tolerance': 0.1,
             'volume': None,
         }
         specOffer = {
             'type': 'Offer',
             'availability': False,
             'delay_mode': 'random',  # meaning randomized, < max delay
-            'flicker_tolerance': 0.15,
-            'volume': 1.5
+            'flicker_tolerance': 0.1,
+            'volume': 2
         }
         specWait = {
             'type': 'Wait',
             'availability': False,
             'delay_mode': 'random',  # meaning randomized, < max delay
-            'flicker_tolerance': 0.15,
+            'flicker_tolerance': 0.1,
             'volume': 2
         }
     elif session_type == 'Stage 10 - Wait':
