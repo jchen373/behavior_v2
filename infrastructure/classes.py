@@ -316,7 +316,7 @@ class Port:
             if not self.occupied:
                 clearance = True
                 for port in self.session.ports:
-                    if port is not self and port.occupied:
+                    if port is not self and port.type != 'Center' and port.occupied:  # bypasses Center occupancy issue when collecting reward
                         clearance = False
                         print(f'Warning: Failed to start {self.type} port occupancy due to {port.type} port being occupied.')
                 if clearance:
@@ -572,13 +572,13 @@ class Session:
                 except TypeError:
                     print(f'Something is wrong...\nMax Delay: {self.delay_max}')
         if self.session_type_code == '10':  # task structure sets in place, wait delay -> max
-            if random.uniform(0, 1) > self.offer_wait_frequency[0]:  # if Offer on
+            if random.uniform(0, 1) < self.offer_wait_frequency[0]:  # if Offer on
                 offer_availability = True
                 offer_time = random.uniform(0, self.delay_max)
             else:
                 offer_availability = False
                 offer_time = None
-            if random.uniform(0, 1) > self.offer_wait_frequency[1]:  # if Wait on
+            if random.uniform(0, 1) < self.offer_wait_frequency[1]:  # if Wait on
                 wait_availability = True
                 wait_time = self.delay_max
             else:
