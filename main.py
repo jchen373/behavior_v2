@@ -140,7 +140,7 @@ def main():
         specSession = {
             'stage': '10',
             'block': False,
-            'offer_wait_frequency': [0.25, 1],  # 75% forced Wait trials
+            'offer_wait_frequency': [0.50, 1],  # 75% forced Wait trials
             'delay_max': float(wait_delay),  # progressively lengthens across sessions, 5->10?
             'audio': True,
             'visual': True,

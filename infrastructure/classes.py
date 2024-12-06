@@ -13,7 +13,7 @@ import time
 
 GPIO.setmode(GPIO.BCM)
 GPIO.setwarnings(False)
-water_pulse_time = 0.19
+water_pulse_time = 0.22
 
 
 class blockLengthError(Exception):
@@ -276,16 +276,18 @@ class Port:
             # Starts a fresh trial (requires not occupied)
             if not self.available and not self.session.trial_on and not self.occupied:
                 self.start_availability()
+                self.session.center_port = True  # added center_port variable to prevent Wait to be available when mouse left for Offer
             if self.available and self.session.trial_on and not self.occupied:
                 # Regardless of the timing
                 self.end_availability()
+                self.session.center_port = False
                 # Specific to premature leaves
                 if not self.session.reward_available_somewhere:
                     self.session.trial_on = False  # forced restart of a trial
                     print('------------TRIAL INACTIVE------------')
         if self.type == 'Offer':
             # New offer becomes available
-            if not self.available and self.session.trial_on and self.session.offer_reward:
+            if not self.available and self.session.trial_on and self.session.center_port and self.session.offer_reward:
                 if time.time() >= self.session.trial_start_time + self.session.offer_time:
                     self.start_availability()
             # Mouse consumes the Offer / Offer expires when trial ends
@@ -293,7 +295,7 @@ class Port:
                 self.end_availability()
         if self.type == 'Wait':
             # Wait ends when timer hits
-            if not self.available and self.session.trial_on and self.session.wait_reward:
+            if not self.available and self.session.trial_on and self.session.center_port and self.session.wait_reward:
                 if time.time() >= self.session.trial_start_time + self.session.wait_time:
                     self.start_availability()
             # Mouse consumes the Wait reward / Wait reward expires when trial ends
@@ -316,7 +318,7 @@ class Port:
             if not self.occupied:
                 clearance = True
                 for port in self.session.ports:
-                    if port is not self and port.type != 'Center' and port.occupied:  # bypasses Center occupancy issue when collecting reward
+                    if port is not self and port.occupied:
                         clearance = False
                         print(f'Warning: Failed to start {self.type} port occupancy due to {port.type} port being occupied.')
                 if clearance:
@@ -419,6 +421,7 @@ class Session:
         self.occupied_time = np.NAN
         self.sound_status = None  # initialized under Port class
         self.trial_on = False  # turns on: mouse enters Center, turns off: mouse gets rewarded / aborts a trial
+        self.center_port = False  # similar to trial_on but distinguishes Wait Port control from Offer Port (stops Wait Port timer when mouse leaves after Offer available)
         self.trial_start_time = np.NAN  # for timer purpose
         self.reward_available_somewhere = False  # to keep track of correct/incorrect exits
 

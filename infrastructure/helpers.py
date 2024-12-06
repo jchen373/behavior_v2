@@ -46,7 +46,7 @@ def log(session, port, event_code, event_status, additional=True, p=True):
 
 def run(session):
     ''' wrapped in Session.run_session() '''
-    while time.time() < session.start_time + session.total_time * 60:
+    while session.ongoing:
         for port in session.ports:
             port.housekeeping()
         for port in session.ports:

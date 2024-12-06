@@ -1,0 +1,118 @@
+'''
+Last updated: 2024-12-05
+Description:
+    A special version of the task that leads the animal in with shorter delays and incrementally progresses to a target delay.
+    Should be helpful for animals who showed a dip in behavior for any reason.
+'''
+
+
+import os
+import tkinter as tk
+from tkinter import ttk
+import tkinter.font as tkFont
+from infrastructure.classes_rehab import *
+
+
+def main():
+
+    current_animals = ['039', '040', '041', '042', '043', '044']
+    current_cohort = 'SEP2024_REHAB'
+    rig = os.getlogin()
+    path_save_file = str('/home/' + rig + '/Desktop/data')
+
+    mouse_name = mouse_name_entry.get()
+    animal_weight = weight_entry.get()
+    min_wait = min_wait_entry.get()
+    max_wait = max_wait_entry.get()
+    session_criterion = session_criterion_entry.get()
+    print(f'\n********Session Information********')
+    print(f'Mouse: JC{mouse_name} \nWeight: {animal_weight} (g) \nSession Type: Stage 99 - Rehab \nStart Delay: {min_wait} (s) \nTarget Delay: {max_wait} (s) \n')
+
+    if mouse_name in current_animals:
+        cohort = current_cohort
+    elif mouse_name == 'test':
+        cohort = 'TEST'
+    
+    # Session + Port Information
+    specSession = {
+        'stage': '99',
+        'block': False,
+        'offer_wait_frequency': [0.50, 1],
+        'delay_min': float(min_wait),
+        'delay_max': float(max_wait),
+        'session_criterion': int(session_criterion),
+        'audio': False,
+        'visual': True,
+        'allow_false_entry': False
+    }
+    specCenter = {
+        'type': 'Center',
+        'availability': True,
+        'delay_mode': None,
+        'flicker_tolerance': 0.1,
+        'volume': None,
+    }
+    specOffer = {
+        'type': 'Offer',
+        'availability': False,
+        'delay_mode': 'random',
+        'flicker_tolerance': 0.1,
+        'volume': 2
+    }
+    specWait = {
+        'type': 'Wait',
+        'availability': False,
+        'delay_mode': 'fixed_max',  # meaning always max delay (set by user)
+        'flicker_tolerance': 0.1,
+        'volume': 4
+    }
+
+    session = Session(mouse_name, animal_weight, cohort, rig, path_save_file, specSession, [specCenter, specOffer, specWait])
+    session.run_session()
+    
+
+# Main Window
+root = tk.Tk()
+root.title("Start Training!")
+
+# Mouse Information
+mouse_name_label = tk.Label(root, text="Mouse Name:")
+mouse_name_label.grid(row=0, column=0, padx=10, pady=10, sticky='e')
+mouse_name_entry = tk.Entry(root)
+mouse_name_entry.grid(row=0, column=1, padx=10, pady=10)
+weight_label = tk.Label(root, text="Weight:")
+weight_label.grid(row=1, column=0, padx=10, pady=10, sticky='e')
+weight_entry = tk.Entry(root)
+weight_entry.grid(row=1, column=1, padx=10, pady=10)
+
+# Session Specs (Label Only)
+session_type_label1 = tk.Label(root, text="Session Type:")
+session_type_label1.grid(row=2, column=0, padx=10, pady=10, sticky='e')
+session_type_label2 = tk.Label(root, text="Stage 99 - Rehab")
+session_type_label2.grid(row=2, column=1, padx=10, pady=10, sticky='w')
+
+# Session Type-Specific Fields Set-up
+min_wait_var = tk.DoubleVar(value="")
+max_wait_var = tk.DoubleVar(value="")
+session_criterion_var = tk.DoubleVar(value="")
+
+min_wait_label = tk.Label(root, text="Start Wait Time:")
+min_wait_label.grid(row=3, column=0, padx=10, pady=10, sticky='e')
+min_wait_entry = tk.Entry(root, textvariable=min_wait_var)
+min_wait_entry.grid(row=3, column=1, padx=10, pady=10)
+
+max_wait_label = tk.Label(root, text="Target Wait Time:")
+max_wait_label.grid(row=4, column=0, padx=10, pady=10, sticky='e')
+max_wait_entry = tk.Entry(root, textvariable=max_wait_var)
+max_wait_entry.grid(row=4, column=1, padx=10, pady=10)
+
+session_criterion_label = tk.Label(root, text="Session Criterion:")
+session_criterion_label.grid(row=5, column=0, padx=10, pady=10, sticky='e')
+session_criterion_entry = tk.Entry(root, textvariable=session_criterion_var)
+session_criterion_entry.grid(row=5, column=1, padx=10, pady=10)
+
+# Start Button
+start_button = tk.Button(root, text="Start", command=main)
+start_button.grid(row=6, column=0, columnspan=2, padx=10, pady=10)
+
+root.mainloop()

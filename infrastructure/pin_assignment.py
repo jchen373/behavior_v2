@@ -4,8 +4,8 @@ pinGlobal = {
 
 pinCenter = {
     'LEDs': [14, 4],
-    'head': 2,
-    'lick': 3,
+    'head': 26,
+    'lick': 20,
     'reward': None
 }
 
