@@ -1,4 +1,6 @@
 import time
+import requests
+import json
 
 
 def log(session, port, event_code, event_status, additional=True, p=True):
@@ -44,9 +46,20 @@ def log(session, port, event_code, event_status, additional=True, p=True):
     session.f_event.write(log_string + '\n')
 
 
+def send_slack_message(message):
+    webhook_url = "https://hooks.slack.com/triggers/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"
+    payload = {"channel": "U03HQH63PM0",
+               "text": message}
+    response = requests.post(webhook_url, data=json.dumps(payload),
+                             headers={'Content-Type': 'application/json'})
+    if response.status_code != 200:
+        raise ValueError("Request to slack returned an error %s, the response is:\n%s"
+                         % (response.status_code, response.text))
+
+
 def run(session):
     ''' wrapped in Session.run_session() '''
-    while session.ongoing:
+    while time.time() < session.start_time + session.total_time * 60:
         for port in session.ports:
             port.housekeeping()
         for port in session.ports:

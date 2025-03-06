@@ -1,7 +1,7 @@
 from datetime import datetime
 from libcamera import controls
 from picamera2 import Picamera2, Preview
-from .helpers import *
+from .helpers_rehab import *
 from .pin_assignment import *
 import json
 import numpy as np
@@ -200,6 +200,7 @@ class Port:
             raise headStatusError(f'Current head status is registered as {self.head_status}')
         if self.head_status_change == 1:
             self.last_entry_time = time.time()
+            self.session.last_entry_time = time.time()  # for session.check_timeout()
             log(self.session, self, 5, 1)
         elif self.head_status_change == -1:
             self.last_exit_time = time.time()
@@ -302,6 +303,10 @@ class Port:
                         self.session.trial_on = True
                         print('------------TRIAL ACTIVE------------')
                         self.session.trial_start_time = time.time()
+                        if self.session.current_delay == self.session.delay_max:
+                            print(f'OFFER: {self.session.offer_time}; WAIT: {self.session.wait_time}; PROGRESS: {self.session.n_reward_current_delay}/{self.session.target_criterion}')
+                        else:
+                            print(f'OFFER: {self.session.offer_time}; WAIT: {self.session.wait_time}; PROGRESS: {self.session.n_reward_current_delay}/{self.session.step_criterion}')
         if self.head_status == 0 and self.last_exit_time + self.flicker_tolerance < time.time() and self.occupied:
             self.end_occupancy()
 
@@ -326,6 +331,7 @@ class Port:
         self.reward_time = time.time()
         self.n_rewards = self.n_rewards + 1
         # Logs mouse's decision to Session
+        self.session.last_reward_time = time.time()  # for session.check_timeout()
         self.session.last_decision = self.type
         self.session.n_reward_current_delay += 1
 
@@ -363,7 +369,8 @@ class Session:
         self.offer_wait_frequency = session_parameters['offer_wait_frequency']
         self.delay_min = session_parameters['delay_min']
         self.delay_max = session_parameters['delay_max']
-        self.session_criterion = session_parameters['session_criterion']
+        self.step_criterion = session_parameters['step_criterion']
+        self.target_criterion = session_parameters['target_criterion']
         self.audio_cue_on = session_parameters['audio']
         self.visual_cue_on = session_parameters['visual']
         self.allow_false_entry = session_parameters['allow_false_entry']
@@ -386,6 +393,7 @@ class Session:
 
         # Additional Housekeeping Variables
         self.smooth_finish = False
+        self.timeout = False
         self.halted = False 
         self.n_trial = -1  # +1 whenever Center becomes available -- updated in Port.start_availability()
         self.since_trial_on = np.NAN
@@ -394,6 +402,8 @@ class Session:
         self.trial_on = False  # turns on: mouse enters Center, turns off: mouse gets rewarded / aborts a trial
         self.center_port = False  # similar to trial_on but distinguishes Wait Port control from Offer Port (stops Wait Port timer when mouse leaves after Offer available)
         self.trial_start_time = np.NAN  # for timer purpose
+        self.last_entry_time = np.NAN  # for check_timeout()
+        self.last_reward_time = np.NAN  # for check_timeout()
         self.reward_available_somewhere = False  # to keep track of correct/incorrect exits
         self.current_delay = self.delay_min
         self.n_reward_current_delay = 0  # to keep track of when to move on to a longer delay
@@ -460,21 +470,29 @@ class Session:
                 port.start_availability()
             if port.head_status == 1:
                 port.start_occupancy
+    
+
+    def check_timeout(self):
+        ''' runs self.end() if mouse:
+            - session is over 90 minutes
+            - hasn't obtained a reward in the past 10 min
+            - hasn't triggered any port entry in the past 2.5 minutes '''
+        if self.last_entry_time + 150 < time.time() or self.last_reward_time + 600 < time.time() or self.start_time + 3600 < time.time():
+            self.timeout = True
+            print(f'Time since last entry: {time.time() - self.last_entry_time} (s)\nTime since last reward: {time.time() - self.last_reward_time} (s)\nTime since session start: {time.time() - self.start_time} (s)\nCurrent delay: {self.current_delay}\nTrials rewarded: {self.n_reward_current_delay}')
+            self.end()
 
 
     def set_next_trial(self):
         ''' treats all rehab sessions effectively as stage 10 + flexible delay (check for updates at the bottom of this method) '''
         # Check for a New Delay
-        if self.n_reward_current_delay >= self.session_criterion:
-            if self.current_delay == self.delay_max:
-                # end() must be before turning off self.ongoing, or it will be skipped
-                self.end()
-                self.ongoing = False
-            elif self.current_delay < self.delay_max:
-                self.current_delay += 0.5
-                self.n_reward_current_delay = 0
-                print(f'\nTrials Completed: {self.session_criterion}\nNew Delay: {self.current_delay} (s)\n')
-        if self.ongoing:
+        if self.current_delay < self.delay_max and self.n_reward_current_delay >= self.step_criterion:
+            self.current_delay += 0.5
+            self.n_reward_current_delay = 0
+            print(f'\nTrials Completed: {self.step_criterion}\nNew Delay: {self.current_delay} (s)\n')
+        if self.current_delay == self.delay_max and self.n_reward_current_delay >= self.target_criterion:
+            self.end()  # Session ends
+        else:  # Session continues, whether current_delay is max or not
             # Draws Next Trial
             if random.uniform(0, 1) < self.offer_wait_frequency[0]:  # if Offer on
                 offer_availability = True
@@ -496,6 +514,7 @@ class Session:
 
     def end(self):
         log(self, None, 0, -1, additional=False)
+        self.ongoing = False
         session_rewarded = float(0)
         print(f'\n********Number of Rewards********')
         for port in self.ports:
@@ -510,15 +529,9 @@ class Session:
 
         if self.view:
             self.camera.shutdown()
-
-        if self.halted:
-            print('\n(!) Session ended due to keyboard interruption.')
-        elif self.smooth_finish:
-            pass
-        else:
-            print('\n(!) Session ended due to an error.')
         
         self.f_event.close()
+        send_slack_message("this message will not be shown")
 
     def run_session(self):
         try:
@@ -528,4 +541,10 @@ class Session:
         except KeyboardInterrupt:
             self.halted = True
         finally:
+            if self.halted:
+                print('\n(!) Session ended due to keyboard interruption.')
+            elif self.smooth_finish:
+                pass
+            else:
+                print('\n(!) Session ended due to an error.')
             GPIO.cleanup()

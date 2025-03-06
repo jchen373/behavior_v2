@@ -24,7 +24,8 @@ def main():
     animal_weight = weight_entry.get()
     min_wait = min_wait_entry.get()
     max_wait = max_wait_entry.get()
-    session_criterion = session_criterion_entry.get()
+    step_criterion = step_criterion_entry.get()
+    target_criterion = target_criterion_entry.get()
     print(f'\n********Session Information********')
     print(f'Mouse: JC{mouse_name} \nWeight: {animal_weight} (g) \nSession Type: Stage 99 - Rehab \nStart Delay: {min_wait} (s) \nTarget Delay: {max_wait} (s) \n')
 
@@ -40,7 +41,8 @@ def main():
         'offer_wait_frequency': [0.50, 1],
         'delay_min': float(min_wait),
         'delay_max': float(max_wait),
-        'session_criterion': int(session_criterion),
+        'step_criterion': int(step_criterion),
+        'target_criterion': int(target_criterion),
         'audio': False,
         'visual': True,
         'allow_false_entry': False
@@ -49,7 +51,7 @@ def main():
         'type': 'Center',
         'availability': True,
         'delay_mode': None,
-        'flicker_tolerance': 0.1,
+        'flicker_tolerance': 0.25,
         'volume': None,
     }
     specOffer = {
@@ -57,17 +59,17 @@ def main():
         'availability': False,
         'delay_mode': 'random',
         'flicker_tolerance': 0.1,
-        'volume': 2
+        'volume': 2.5
     }
     specWait = {
         'type': 'Wait',
         'availability': False,
         'delay_mode': 'fixed_max',  # meaning always max delay (set by user)
         'flicker_tolerance': 0.1,
-        'volume': 4
+        'volume': 5
     }
 
-    session = Session(mouse_name, animal_weight, cohort, rig, path_save_file, specSession, [specCenter, specOffer, specWait])
+    session = Session(mouse_name, animal_weight, cohort, rig, path_save_file, specSession, [specCenter, specOffer, specWait], view=False)
     session.run_session()
     
 
@@ -92,9 +94,10 @@ session_type_label2 = tk.Label(root, text="Stage 99 - Rehab")
 session_type_label2.grid(row=2, column=1, padx=10, pady=10, sticky='w')
 
 # Session Type-Specific Fields Set-up
-min_wait_var = tk.DoubleVar(value="")
-max_wait_var = tk.DoubleVar(value="")
-session_criterion_var = tk.DoubleVar(value="")
+min_wait_var = tk.DoubleVar(value="10")
+max_wait_var = tk.DoubleVar(value="10")
+step_criterion_var = tk.DoubleVar(value="0")
+target_criterion_var = tk.DoubleVar(value="250")
 
 min_wait_label = tk.Label(root, text="Start Wait Time:")
 min_wait_label.grid(row=3, column=0, padx=10, pady=10, sticky='e')
@@ -106,13 +109,18 @@ max_wait_label.grid(row=4, column=0, padx=10, pady=10, sticky='e')
 max_wait_entry = tk.Entry(root, textvariable=max_wait_var)
 max_wait_entry.grid(row=4, column=1, padx=10, pady=10)
 
-session_criterion_label = tk.Label(root, text="Session Criterion:")
-session_criterion_label.grid(row=5, column=0, padx=10, pady=10, sticky='e')
-session_criterion_entry = tk.Entry(root, textvariable=session_criterion_var)
-session_criterion_entry.grid(row=5, column=1, padx=10, pady=10)
+step_criterion_label = tk.Label(root, text="Step Criterion:")
+step_criterion_label.grid(row=5, column=0, padx=10, pady=10, sticky='e')
+step_criterion_entry = tk.Entry(root, textvariable=step_criterion_var)
+step_criterion_entry.grid(row=5, column=1, padx=10, pady=10)
+
+target_criterion_label = tk.Label(root, text="Target Criterion:")
+target_criterion_label.grid(row=6, column=0, padx=10, pady=10, sticky='e')
+target_criterion_entry = tk.Entry(root, textvariable=target_criterion_var)
+target_criterion_entry.grid(row=6, column=1, padx=10, pady=10)
 
 # Start Button
 start_button = tk.Button(root, text="Start", command=main)
-start_button.grid(row=6, column=0, columnspan=2, padx=10, pady=10)
+start_button.grid(row=7, column=0, columnspan=2, padx=10, pady=10)
 
 root.mainloop()

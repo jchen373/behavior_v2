@@ -376,7 +376,7 @@ class Port:
 
 class Session:
 
-    def __init__(self, mouse, weight, cohort, rig, path_save_file, session_parameters, port_parameters_list, total_time=45, timeout_abort=False, timeout_tolerance=60, view=True, record=False):
+    def __init__(self, mouse, weight, cohort, rig, path_save_file, session_parameters, port_parameters_list, total_time=45, timeout_abort=False, timeout_tolerance=60, view=False, record=False):
         self.mouse = mouse
         self.weight = weight
         self.cohort = cohort
@@ -647,6 +647,7 @@ class Session:
             print('\n(!) Session ended due to an error.')
         
         self.f_event.close()
+        send_slack_message("this message will not be shown")
 
     def check_timeout(self):
         for port in self.ports:
