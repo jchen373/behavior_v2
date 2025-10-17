@@ -474,11 +474,11 @@ class Session:
 
     def check_timeout(self):
         ''' runs self.end() if mouse:
-            - session is over 90 minutes
+            - session is over 60 minutes
             - hasn't obtained a reward in the past 10 min
             - hasn't triggered any port entry in the past 2.5 minutes '''
         '''if self.last_entry_time + 150 < time.time() or self.last_reward_time + 600 < time.time() or self.start_time + 3600 < time.time():'''
-        if self.last_reward_time + 600 < time.time() or self.start_time + 5400 < time.time():
+        if self.last_reward_time + 600 < time.time() or self.start_time + 3600 < time.time():
             self.timeout = True
             print(f'Time since last entry: {time.time() - self.last_entry_time} (s)\nTime since last reward: {time.time() - self.last_reward_time} (s)\nTime since session start: {time.time() - self.start_time} (s)\nCurrent delay: {self.current_delay}\nTrials rewarded: {self.n_reward_current_delay}')
             self.end()
